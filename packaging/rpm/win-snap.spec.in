@@ -1,0 +1,58 @@
+Name:           win-snap
+Version:        @VERSION@
+Release:        1%{?dist}
+Summary:        Minimal screenshot widget with local OCR/VLM text copy
+License:        MIT
+URL:            https://github.com/xyzyt010/win-snap
+Source0:        %{name}-%{version}.tar.gz
+BuildArch:      @RPM_ARCH@
+ExclusiveArch:  %{ix86} x86_64 aarch64
+
+%if 0%{?suse_version}
+Requires:       tesseract-ocr
+%else
+Requires:       tesseract
+%endif
+Recommends:     xclip
+Recommends:     wl-clipboard
+
+%description
+A minimal floating screenshot widget for Linux written in Rust + Slint and
+rendered with Skia. Press Super+Shift+S to open it; capture the whole screen,
+a selected area, a window or a monitor, crop/undo, save or copy the image,
+and run one of four fully local OCR/VLM engines (Tesseract 5 fast/full,
+Mirage Cactus VLM, VisionPsy2 490M via llama.cpp) to copy the text straight
+to the clipboard. Models are downloaded on first use.
+
+%prep
+%setup -q
+
+%build
+# Prebuilt binary from the release build; nothing to compile here.
+
+%install
+mkdir -p %{buildroot}%{_bindir}
+install -m 0755 win-snap %{buildroot}%{_bindir}/win-snap
+mkdir -p %{buildroot}%{_datadir}/applications
+install -m 0644 win-snap.desktop %{buildroot}%{_datadir}/applications/win-snap.desktop
+mkdir -p %{buildroot}%{_datadir}/icons/hicolor/scalable/apps
+install -m 0644 win-snap.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/win-snap.svg
+mkdir -p %{buildroot}%{_sysconfdir}/xdg/autostart
+install -m 0644 win-snap-autostart.desktop %{buildroot}%{_sysconfdir}/xdg/autostart/win-snap.desktop
+mkdir -p %{buildroot}%{_docdir}/win-snap
+install -m 0644 README.md LICENSE CHANGELOG.md %{buildroot}%{_docdir}/win-snap/
+
+%files
+%{_bindir}/win-snap
+%{_datadir}/applications/win-snap.desktop
+%{_datadir}/icons/hicolor/scalable/apps/win-snap.svg
+%{_sysconfdir}/xdg/autostart/win-snap.desktop
+%doc %{_docdir}/win-snap/README.md
+%doc %{_docdir}/win-snap/LICENSE
+%doc %{_docdir}/win-snap/CHANGELOG.md
+
+%changelog
+* Sun Dec 20 2026 simplex-ss contributors <noreply@github.com> - @VERSION@-1
+- Initial release: screenshot capture (screen/area/window/monitor), crop/undo,
+  copy/save, local OCR/VLM copy-text (Tesseract fast/full, Mirage, VisionPsy2 490M),
+  settings sheet, autostart, Super+Shift+S hotkey.

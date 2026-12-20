@@ -1,0 +1,96 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    container: ubuntu:22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Install build & packaging dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates curl git build-essential pkg-config file \
+            libssl-dev libx11-dev libx11-xcb-dev libxcb1-dev libxcb-render0-dev \
+            libxcb-shape0-dev libxcb-randr0-dev libxkbcommon-dev libfontconfig1-dev \
+            libwayland-dev libegl1-mesa-dev libgl1-mesa-dev libxi-dev \
+            tesseract-ocr tesseract-ocr-eng \
+            rpm libarchive-tools zstd python3 xz-utils librsvg2-bin
+
+      - uses: actions/checkout@v4
+
+      - name: Install Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Test
+        if: matrix.arch == 'x86_64'
+        run: cargo test --release --locked
+
+      - name: Build packages (.deb, .rpm, .pkg.tar.zst, .gpkg.tar, .AppImage, .tar.gz)
+        run: packaging/build-release.sh
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: win-snap-linux-${{ matrix.arch }}
+          path: |
+            dist/*.deb
+            dist/*.rpm
+            dist/*.pkg.tar.zst
+            dist/*.gpkg.tar
+            dist/*.AppImage
+            dist/*.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub release
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Combine checksums
+        shell: bash
+        run: |
+          cd artifacts
+          sha256sum *.deb *.rpm *.pkg.tar.zst *.gpkg.tar *.AppImage *.tar.gz > ../SHA256SUMS
+          cat ../SHA256SUMS
+          ls -lh
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          generate_release_notes: true
+          files: |
+            artifacts/*.deb
+            artifacts/*.rpm
+            artifacts/*.pkg.tar.zst
+            artifacts/*.gpkg.tar
+            artifacts/*.AppImage
+            artifacts/*.tar.gz
+            SHA256SUMS

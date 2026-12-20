@@ -1,0 +1,32 @@
+# Maintainer: simplex-ss contributors <noreply@github.com>
+pkgname=win-snap
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Minimal screenshot widget with local OCR/VLM text copy"
+arch=('x86_64' 'aarch64')
+url="https://github.com/xyzyt010/win-snap"
+license=('MIT')
+depends=('fontconfig' 'freetype2' 'tesseract')
+optdepends=(
+  'xclip: X11 clipboard fallback'
+  'wl-clipboard: Wayland clipboard fallback'
+)
+makedepends=('cargo' 'rust' 'pkgconf')
+source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cd "win-snap-${pkgver}"
+  cargo build --release --locked
+}
+
+package() {
+  cd "win-snap-${pkgver}"
+  install -Dm755 target/release/win-snap "$pkgdir/usr/bin/win-snap"
+  install -Dm644 win-snap.desktop "$pkgdir/usr/share/applications/win-snap.desktop"
+  install -Dm644 packaging/win-snap.svg \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/win-snap.svg"
+  install -Dm644 packaging/win-snap-autostart.desktop \
+    "$pkgdir/etc/xdg/autostart/win-snap.desktop"
+  install -Dm644 README.md CHANGELOG.md LICENSE -t "$pkgdir/usr/share/doc/win-snap/"
+}

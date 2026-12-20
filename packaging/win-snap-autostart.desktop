@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=win-snap
+GenericName=Screenshot & OCR
+Comment=Minimal screenshot widget with local OCR/VLM text copy
+Exec=/usr/bin/win-snap
+Icon=win-snap
+Terminal=false
+Categories=Utility;Graphics;
+Keywords=screenshot;snip;capture;ocr;vlm;copy;text;
+StartupNotify=false
+X-GNOME-Autostart-enabled=true
