@@ -337,11 +337,19 @@ fn ensure_focus(ui: &MainWindow, attempts_left: u32, restore_pos: bool) {
 
 /// Show the main sheet (home/editor/settings) at 456x584.
 fn show_sheet_ui(ui: &MainWindow, view: i32) {
+    if std::env::var_os("WIN_SNAP_DEBUG_FOCUS").is_some() {
+        eprintln!("win-snap: show_sheet_ui view={view} visible_before={} mapped={:?}", ui.window().is_visible(), capture::window_mapped(ui.window()));
+    }
     ui.hide().ok();
     ui.set_win_w(WIN_W);
     ui.set_win_h(WIN_H);
     ui.set_view(view);
-    ui.show().ok();
+    if let Err(e) = ui.show() {
+        eprintln!("win-snap: show() failed: {e:?}");
+    }
+    if std::env::var_os("WIN_SNAP_DEBUG_FOCUS").is_some() {
+        eprintln!("win-snap: after show() is_visible={} mapped={:?}", ui.window().is_visible(), capture::window_mapped(ui.window()));
+    }
     capture::raise_above(ui.window());
     restore_position(ui);
     ui.invoke_request_focus();
@@ -1304,6 +1312,9 @@ struct DaemonCmd {
 
 fn handle_toggle(ui: &MainWindow) {
     let mapped = capture::window_mapped(ui.window()).unwrap_or_else(|| ui.window().is_visible());
+    if std::env::var_os("WIN_SNAP_DEBUG_FOCUS").is_some() {
+        eprintln!("win-snap: handle_toggle mapped={mapped} is_visible={}", ui.window().is_visible());
+    }
     if mapped {
         hide_to_daemon(ui);
     } else {
@@ -1655,7 +1666,7 @@ OTHER:
 /// fires there. Register `<Super><Shift>s -> win-snap --toggle` through
 /// xfconf (like our other widget does for its hotkey), guarded so an
 /// existing user binding is never overwritten.
-fn ensure_desktop_shortcut() {
+fn ensure_desktop_shortcut() -> bool {
     let is_xfce = std::env::var("XDG_CURRENT_DESKTOP")
         .map(|v| v.to_ascii_uppercase().contains("XFCE"))
         .unwrap_or(false)
@@ -1665,7 +1676,7 @@ fn ensure_desktop_shortcut() {
             .map(|o| o.status.success())
             .unwrap_or(false);
     if !is_xfce {
-        return;
+        return false;
     }
     if std::process::Command::new("xfconf-query")
         .arg("--version")
@@ -1673,7 +1684,7 @@ fn ensure_desktop_shortcut() {
         .map(|o| !o.status.success())
         .unwrap_or(true)
     {
-        return;
+        return false;
     }
     let prop = "/commands/custom/<Super><Shift>s";
     let channel = "xfce4-keyboard-shortcuts";
@@ -1684,10 +1695,12 @@ fn ensure_desktop_shortcut() {
         if out.status.success() {
             let val = String::from_utf8_lossy(&out.stdout).trim().to_string();
             if !val.is_empty() {
-                if !val.contains("win-snap") {
-                    eprintln!("win-snap: Xfce shortcut <Super><Shift>s is already bound to: {val}");
+                if val.contains("win-snap") {
+                    eprintln!("win-snap: using Xfce keyboard shortcut <Super><Shift>s: {val}");
+                    return true;
                 }
-                return;
+                eprintln!("win-snap: Xfce shortcut <Super><Shift>s is already bound to: {val}");
+                return false;
             }
         }
     }
@@ -1711,6 +1724,7 @@ fn ensure_desktop_shortcut() {
     } else {
         eprintln!("win-snap: could not register Xfce shortcut; bind `win-snap --toggle` manually");
     }
+    ok
 }
 
 fn main() {
@@ -1834,10 +1848,11 @@ fn main() {
     // Super+Shift+S hotkey (X11 only). On Xfce also register the shortcut in
     // xfconf because xfsettingsd owns Super-key grabs there.
     if !cli.no_hotkey && !capture::on_wayland() && std::env::var_os("DISPLAY").is_some() {
-        ensure_desktop_shortcut();
-        hotkey::spawn_hotkey(|| {
-            invoke_ui(|ui| handle_toggle(&ui));
-        });
+        if !ensure_desktop_shortcut() {
+            hotkey::spawn_hotkey(|| {
+                invoke_ui(|ui| handle_toggle(&ui));
+            });
+        }
     } else if capture::on_wayland() {
         eprintln!(
             "win-snap: Wayland session — bind `win-snap --toggle` in your desktop's keyboard shortcuts."
@@ -1850,7 +1865,12 @@ fn main() {
         if capture::on_wayland() { "Wayland" } else { "X11" }
     );
 
-    let _ = slint::run_event_loop_until_quit();
+    let loop_result = slint::run_event_loop_until_quit();
+    // Keep the strong component handle alive until the event loop returns:
+    // otherwise the compiler may drop it at its last use before the loop and
+    // every Weak::upgrade() from callbacks/timers/wokers silently fails.
+    drop(ui);
+    let _ = loop_result;
     let _ = ocr::visionpsy2::stop_server();
     let _ = std::fs::remove_file(&sock);
 }

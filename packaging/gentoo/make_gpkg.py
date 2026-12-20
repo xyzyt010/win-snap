@@ -101,7 +101,8 @@ def main() -> int:
     if len(sys.argv) != 6:
         print(__doc__, file=sys.stderr)
         return 2
-    image_root, out_path, version, arch, ebuild_path = sys.argv[1:]
+    image_root, out_path, version, garch, ebuild_path = sys.argv[1:]
+    gentoo_arch = {"amd64": "amd64", "arm64": "arm64", "x86_64": "amd64", "aarch64": "arm64"}.get(garch, garch)
     basename = f"win-snap-{version}"
     now = int(time.time())
     ebuild = open(ebuild_path, "r", encoding="utf-8").read()
@@ -138,7 +139,7 @@ def main() -> int:
         "PDEPEND": "app-text/tesseract\n",
         "BDEPEND": "\n",
         "IUSE": "\n",
-        "KEYWORDS": "~amd64 ~arm64\n",
+        "KEYWORDS": f"~{gentoo_arch}\n",
         "SRC_URI": "\n",
         "PROPERTIES": "\n",
         "RESTRICT": "\n",

@@ -67,12 +67,13 @@ A `PKGBUILD` is available in `packaging/arch/PKGBUILD` for building from source 
 
 ### Gentoo (`.gpkg.tar` + ebuild)
 
-The release ships a GLEP 78 binary package `win-snap-0.1.0.gpkg.tar` and the ebuild is in `packaging/gentoo/`:
+The release ships a GLEP 78 binary package for each architecture
+(`win-snap-0.1.0-amd64.gpkg.tar`, `win-snap-0.1.0-arm64.gpkg.tar`) and the ebuild is in `packaging/gentoo/`:
 
 ```bash
 # Add a local overlay with app-misc/win-snap/win-snap-0.1.0.ebuild, then:
 sudo mkdir -p /var/cache/binpkgs/app-misc
-sudo cp win-snap-0.1.0.gpkg.tar /var/cache/binpkgs/app-misc/
+sudo cp win-snap-0.1.0-amd64.gpkg.tar /var/cache/binpkgs/app-misc/win-snap-0.1.0.gpkg.tar
 sudo emerge --usepkgonly app-misc/win-snap
 ```
 

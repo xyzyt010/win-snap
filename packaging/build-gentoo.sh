@@ -42,5 +42,7 @@ if [[ ! -f "$EBUILD" ]]; then
 fi
 
 mkdir -p dist
-OUT="dist/win-snap-${VERSION}.gpkg.tar"
+# The inner gpkg directory is always win-snap-<version> (the Gentoo CPV);
+# the release file name carries the architecture so both arches can coexist.
+OUT="dist/win-snap-${VERSION}-${GARCH}.gpkg.tar"
 python3 packaging/gentoo/make_gpkg.py "$IMG" "$OUT" "$VERSION" "$GARCH" "$EBUILD"
