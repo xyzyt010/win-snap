@@ -1,10 +1,9 @@
 //! Local OCR / VLM engine registry and dispatch.
 //!
-//! Four fully on-device engines, matching the OmniSuite OCR Studio lineup:
-//!   1. Tesseract 5 · LSTM fast (eng)      — 2.9 MB traineddata
-//!   2. Tesseract 5 · Full eng             — 11 MB traineddata
-//!   3. Mirage · Cactus 51.3M VLM          — 22 MB weights + Cactus runtime
-//!   4. VisionPsy2 490M · llama.cpp VLM    — 358 MB GGUF + llama.cpp runtime
+//! Three fully on-device engines, matching the OmniSuite OCR Studio lineup:
+//!   1. Tesseract 5 · Full eng             — 11 MB traineddata
+//!   2. Mirage · Cactus 51.3M VLM          — 22 MB weights + Cactus runtime
+//!   3. VisionPsy2 490M · llama.cpp VLM    — 358 MB GGUF + llama.cpp runtime
 
 pub mod download;
 pub mod mirage;
@@ -15,7 +14,6 @@ use image::RgbaImage;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
-    TessFast,
     TessFull,
     Mirage,
     VisionPsy2,
@@ -33,16 +31,7 @@ pub struct EngineDef {
     pub download_mb: f32,
 }
 
-pub const ENGINES: [EngineDef; 4] = [
-    EngineDef {
-        id: "tess-fast",
-        label: "Tesseract 5 · LSTM fast (eng)",
-        short: "Tess Fast",
-        size_label: "~2.9 MB",
-        desc: "Integer-quantized LSTM. Fastest pass for clean screenshots.",
-        kind: Kind::TessFast,
-        download_mb: 2.9,
-    },
+pub const ENGINES: [EngineDef; 3] = [
     EngineDef {
         id: "tess-accurate",
         label: "Tesseract 5 · Full eng (legacy + LSTM)",
@@ -78,8 +67,7 @@ pub fn index_of(id: &str) -> usize {
 
 pub fn model_present(idx: usize) -> bool {
     match ENGINES.get(idx).map(|e| e.kind) {
-        Some(Kind::TessFast) => tesseract::model_present(true),
-        Some(Kind::TessFull) => tesseract::model_present(false),
+        Some(Kind::TessFull) => tesseract::model_present(),
         Some(Kind::Mirage) => mirage::model_present(),
         Some(Kind::VisionPsy2) => visionpsy2::model_present(),
         None => false,
@@ -92,7 +80,7 @@ pub fn detail_text(idx: usize) -> String {
         return String::new();
     };
     match e.kind {
-        Kind::TessFast | Kind::TessFull => {
+        Kind::TessFull => {
             if !model_present(idx) {
                 "Not downloaded".into()
             } else if let Some(ver) = tesseract::binary_version() {
@@ -121,8 +109,7 @@ pub fn detail_text(idx: usize) -> String {
 pub fn install(idx: usize, progress: &mut dyn FnMut(f32, String)) -> Result<(), String> {
     let e = ENGINES.get(idx).ok_or_else(|| "unknown engine".to_string())?;
     match e.kind {
-        Kind::TessFast => tesseract::install(true, progress),
-        Kind::TessFull => tesseract::install(false, progress),
+        Kind::TessFull => tesseract::install(progress),
         Kind::Mirage => mirage::install(progress),
         Kind::VisionPsy2 => visionpsy2::install(progress),
     }
@@ -130,8 +117,7 @@ pub fn install(idx: usize, progress: &mut dyn FnMut(f32, String)) -> Result<(), 
 
 pub fn remove(idx: usize) {
     match ENGINES.get(idx).map(|e| e.kind) {
-        Some(Kind::TessFast) => tesseract::remove(true),
-        Some(Kind::TessFull) => tesseract::remove(false),
+        Some(Kind::TessFull) => tesseract::remove(),
         Some(Kind::Mirage) => mirage::remove(),
         Some(Kind::VisionPsy2) => visionpsy2::remove(),
         None => {}
@@ -149,13 +135,9 @@ pub fn run(
         return Err(format!("{} is not downloaded yet", e.short));
     }
     match e.kind {
-        Kind::TessFast => {
-            progress("Reading with Tesseract 5 · LSTM fast…".into());
-            tesseract::run(true, img)
-        }
         Kind::TessFull => {
             progress("Reading with Tesseract 5 · Full eng…".into());
-            tesseract::run(false, img)
+            tesseract::run(img)
         }
         Kind::Mirage => {
             progress("Reading with Mirage…".into());
@@ -172,8 +154,9 @@ mod tests {
     #[test]
     fn registry_matches_vm_models() {
         let ids: Vec<&str> = ENGINES.iter().map(|e| e.id).collect();
-        assert_eq!(ids, ["tess-fast", "tess-accurate", "mirage", "visionpsy2-490m"]);
-        assert_eq!(index_of("mirage"), 2);
+        assert_eq!(ids, ["tess-accurate", "mirage", "visionpsy2-490m"]);
+        assert_eq!(index_of("mirage"), 1);
+        assert_eq!(index_of("tess-fast"), 0);
         assert_eq!(index_of("nope"), 0);
     }
 }

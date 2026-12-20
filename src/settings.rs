@@ -10,9 +10,9 @@ pub struct AppSettings {
     /// 0 = whole screen, 1 = area, 2 = window, 3 = monitor under pointer
     #[serde(default)]
     pub mode: i32,
-    /// When true, the next capture is sent straight to OCR and the text is
-    /// copied to the clipboard without an extra click.
-    #[serde(default)]
+    /// When true, a capture is sent straight to OCR and the text is copied to
+    /// the clipboard and shown in the main canvas without an extra click.
+    #[serde(default = "default_true")]
     pub ocr_mode: bool,
     /// Selected OCR/VLM engine id.
     #[serde(default = "default_engine")]
@@ -33,10 +33,13 @@ pub struct AppSettings {
     /// Also copy the image to the clipboard when saving.
     #[serde(default = "default_true")]
     pub copy_on_save: bool,
+    /// Set once the first-run welcome screen has been completed.
+    #[serde(default)]
+    pub onboarded: bool,
 }
 
 fn default_engine() -> String {
-    "tess-fast".to_string()
+    "tess-accurate".to_string()
 }
 fn default_format() -> String {
     "png".to_string()
@@ -52,7 +55,7 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             mode: 0,
-            ocr_mode: false,
+            ocr_mode: true,
             engine: default_engine(),
             include_pointer: false,
             delay: 0,
@@ -60,6 +63,7 @@ impl Default for AppSettings {
             format: default_format(),
             autosave: false,
             copy_on_save: true,
+            onboarded: false,
         }
     }
 }
@@ -146,6 +150,11 @@ pub fn load_settings() -> AppSettings {
     }
     if s.format != "jpg" && s.format != "png" {
         s.format = "png".into();
+    }
+    // Engines removed in v0.2 (e.g. the old "tess-fast") fall back to the
+    // default Tesseract Full engine.
+    if !crate::ocr::ENGINES.iter().any(|e| e.id == s.engine) {
+        s.engine = default_engine();
     }
     s
 }
@@ -272,9 +281,11 @@ mod tests {
     #[test]
     fn default_settings_are_valid() {
         let s = AppSettings::default();
-        assert_eq!(s.engine, "tess-fast");
+        assert_eq!(s.engine, "tess-accurate");
         assert_eq!(s.format, "png");
+        assert!(s.ocr_mode);
         assert!(s.copy_on_save);
+        assert!(!s.onboarded);
     }
 
     #[test]

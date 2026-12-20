@@ -3,13 +3,15 @@
 //   panel #0A0B0D   cards #131416 / hover #1A1C1F / selected #1E2024
 //   borders #26282C   selected border #C9CDD2   inset #0F1012
 //   text #FFFFFF   secondary #C9CDD2   meta #AEB4BC   muted #8A9199
-// Views: 0 = capture home, 1 = editor, 2 = settings, 3 = selection overlay.
+// Views: 0 = main (clipboard canvas + 4 capture options), 1 = editor,
+//        2 = settings, 3 = selection overlay, 4 = first-run welcome.
 
 import {
     IconX, IconEllipsisVertical, IconMonitor, IconMonitorUp, IconSquareDashed, IconAppWindow,
-    IconScanText, IconSparkles, IconCpu, IconMousePointer2, IconTimer, IconCamera, IconCopy,
+    IconScanText, IconSparkles, IconCpu, IconMousePointer2, IconTimer, IconCopy,
     IconSave, IconDownload, IconTrash, IconCrop, IconUndo2, IconCheck, IconCircleCheck,
-    IconLoaderCircle, IconArrowLeft, IconFolder, IconFileText, IconImage, IconInfo, IconZap,
+    IconLoaderCircle, IconChevronLeft, IconFolder, IconFileText, IconImage, IconInfo, IconZap,
+    IconMaximize2, IconClipboardCheck,
 } from "icons.slint";
 
 export struct EngineItem {
@@ -22,6 +24,19 @@ export struct EngineItem {
     pct_text: string,   // "42%"
     present: bool,
     detail: string,
+}
+
+// Superellipse (squircle) window background: 456x584, r=28, n=4.5.
+component SquircleBg inherits Path {
+    width: 456px;
+    height: 584px;
+    viewbox-width: 456;
+    viewbox-height: 584;
+    fit: fill;
+    fill: #0A0B0D;
+    stroke: #1F2125;
+    stroke-width: 1px;
+    commands: "M 28 0 L 428 0 L 439.33 0.11 L 443.36 0.43 L 446.27 0.97 L 448.58 1.73 L 450.46 2.74 L 452 4 L 453.26 5.54 L 454.27 7.42 L 455.03 9.73 L 455.57 12.64 L 455.89 16.67 L 456 28 L 456 556 L 455.89 567.33 L 455.57 571.36 L 455.03 574.27 L 454.27 576.58 L 453.26 578.46 L 452 580 L 450.46 581.26 L 448.58 582.27 L 446.27 583.03 L 443.36 583.57 L 439.33 583.89 L 428 584 L 28 584 L 16.67 583.89 L 12.64 583.57 L 9.73 583.03 L 7.42 582.27 L 5.54 581.26 L 4 580 L 2.74 578.46 L 1.73 576.58 L 0.97 574.27 L 0.43 571.36 L 0.11 567.33 L 0 556 L 0 28 L 0.11 16.67 L 0.43 12.64 L 0.97 9.73 L 1.73 7.42 L 2.74 5.54 L 4 4 L 5.54 2.74 L 7.42 1.73 L 9.73 0.97 L 12.64 0.43 L 16.67 0.11 L 28 0 Z";
 }
 
 component Switch inherits Rectangle {
@@ -52,43 +67,117 @@ component Switch inherits Rectangle {
     }
 }
 
-component ModeCard inherits Rectangle {
-    in property <string> title;
-    in property <string> subtitle;
-    in property <bool> selected: false;
+// One of the four main actions. Clicking captures immediately.
+component CaptureCard inherits Rectangle {
+    in property <string> label;
     in property <bool> enabled: true;
     in property <int> icon-kind: 0; // 0 screen, 1 area, 2 window, 3 monitor
     callback clicked();
-    width: 202px;
-    height: 76px;
-    border-radius: 12px;
-    border-width: root.selected ? 2px : 1px;
-    border-color: root.selected ? #C9CDD2 : #26282C;
-    background: root.selected ? #1E2024 : (ta.has-hover && root.enabled ? #1A1C1F : #131416);
+    height: 68px;
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: ta.has-hover && root.enabled ? #3A3D42 : #26282C;
+    background: ta.has-hover && root.enabled ? #1A1C1F : #131416;
     opacity: root.enabled ? 1.0 : 0.38;
 
-    if root.icon-kind == 0 : IconMonitor { x: 14px; y: 14px; icon-size: 22px; stroke-color: root.selected ? #FFFFFF : #C9CDD2; }
-    if root.icon-kind == 1 : IconSquareDashed { x: 14px; y: 14px; icon-size: 22px; stroke-color: root.selected ? #FFFFFF : #C9CDD2; }
-    if root.icon-kind == 2 : IconAppWindow { x: 14px; y: 14px; icon-size: 22px; stroke-color: root.selected ? #FFFFFF : #C9CDD2; }
-    if root.icon-kind == 3 : IconMonitorUp { x: 14px; y: 14px; icon-size: 22px; stroke-color: root.selected ? #FFFFFF : #C9CDD2; }
+    if root.icon-kind == 0 : IconMonitor { x: 18px; y: 24px; icon-size: 20px; stroke-color: ta.has-hover ? #FFFFFF : #C9CDD2; }
+    if root.icon-kind == 1 : IconSquareDashed { x: 18px; y: 24px; icon-size: 20px; stroke-color: ta.has-hover ? #FFFFFF : #C9CDD2; }
+    if root.icon-kind == 2 : IconAppWindow { x: 18px; y: 24px; icon-size: 20px; stroke-color: ta.has-hover ? #FFFFFF : #C9CDD2; }
+    if root.icon-kind == 3 : IconMonitorUp { x: 18px; y: 24px; icon-size: 20px; stroke-color: ta.has-hover ? #FFFFFF : #C9CDD2; }
 
     Text {
-        x: 46px; y: 12px; width: 132px; height: 22px;
-        text: root.title; color: #FFFFFF;
-        font-family: "Noto Sans"; font-size: 14.5px; font-weight: 600;
-        vertical-alignment: center; wrap: no-wrap; overflow: elide;
+        x: 46px; y: 0; width: parent.width - 58px; height: parent.height;
+        text: root.label; color: #FFFFFF;
+        font-family: "Noto Sans"; font-size: 14px; font-weight: 600;
+        vertical-alignment: center; horizontal-alignment: left;
+        wrap: no-wrap; overflow: elide;
     }
-    Text {
-        x: 46px; y: 34px; width: 142px; height: 18px;
-        text: root.subtitle; color: #8A9199;
-        font-family: "Noto Sans"; font-size: 11.5px;
-        vertical-alignment: center; wrap: no-wrap; overflow: elide;
-    }
-    if root.selected : IconCheck { x: 174px; y: 12px; icon-size: 16px; stroke-color: #C9CDD2; }
-
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { if (root.enabled) { root.clicked(); } }
+    }
+}
+
+component StepCard inherits Rectangle {
+    in property <int> icon-kind: 0; // 0 open, 1 capture, 2 engine, 3 paste
+    in property <string> title;
+    in property <string> body;
+    in property <bool> show-keys: false;
+    height: 82px;
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: #26282C;
+    background: #131416;
+    clip: true;
+
+    Rectangle {
+        x: 14px; y: 21px; width: 40px; height: 40px; border-radius: 11px;
+        background: #1A1C1F; border-width: 1px; border-color: #26282C;
+    }
+    if root.icon-kind == 0 : IconMaximize2 { x: 26px; y: 33px; icon-size: 16px; stroke-color: #C9CDD2; }
+    if root.icon-kind == 1 : IconSquareDashed { x: 26px; y: 33px; icon-size: 16px; stroke-color: #C9CDD2; }
+    if root.icon-kind == 2 : IconSparkles { x: 26px; y: 33px; icon-size: 16px; stroke-color: #C9CDD2; }
+    if root.icon-kind == 3 : IconClipboardCheck { x: 26px; y: 33px; icon-size: 16px; stroke-color: #C9CDD2; }
+
+    Text {
+        x: 70px; y: 11px; width: 316px; height: 22px;
+        text: root.title; color: #FFFFFF;
+        font-family: "Noto Sans"; font-size: 14px; font-weight: 600;
+        vertical-alignment: center; wrap: no-wrap; overflow: elide;
+    }
+    if !root.show-keys : Text {
+        x: 70px; y: 34px; width: 320px; height: 44px;
+        text: root.body; color: #8A9199;
+        font-family: "Noto Sans"; font-size: 12px;
+        line-height-factor: 1.3; wrap: word-wrap;
+    }
+    if root.show-keys : Rectangle {
+        x: 70px; y: 44px; width: 52px; height: 24px; border-radius: 6px;
+        background: #1A1C1F; border-width: 1px; border-color: #3A3D42;
+        Text {
+            x: 2px; y: 0; width: parent.width - 4px; height: 100%;
+            text: "Super"; color: #FFFFFF;
+            font-family: "Noto Sans"; font-size: 11px; font-weight: 600;
+            horizontal-alignment: center; vertical-alignment: center;
+        }
+    }
+    if root.show-keys : Text {
+        x: 124px; y: 44px; width: 16px; height: 24px;
+        text: "+"; color: #6F747B;
+        font-family: "Noto Sans"; font-size: 12px;
+        horizontal-alignment: center; vertical-alignment: center;
+    }
+    if root.show-keys : Rectangle {
+        x: 142px; y: 44px; width: 46px; height: 24px; border-radius: 6px;
+        background: #1A1C1F; border-width: 1px; border-color: #3A3D42;
+        Text {
+            x: 2px; y: 0; width: parent.width - 4px; height: 100%;
+            text: "Shift"; color: #FFFFFF;
+            font-family: "Noto Sans"; font-size: 11px; font-weight: 600;
+            horizontal-alignment: center; vertical-alignment: center;
+        }
+    }
+    if root.show-keys : Text {
+        x: 190px; y: 44px; width: 16px; height: 24px;
+        text: "+"; color: #6F747B;
+        font-family: "Noto Sans"; font-size: 12px;
+        horizontal-alignment: center; vertical-alignment: center;
+    }
+    if root.show-keys : Rectangle {
+        x: 208px; y: 44px; width: 28px; height: 24px; border-radius: 6px;
+        background: #1A1C1F; border-width: 1px; border-color: #3A3D42;
+        Text {
+            x: 2px; y: 0; width: parent.width - 4px; height: 100%;
+            text: "S"; color: #FFFFFF;
+            font-family: "Noto Sans"; font-size: 11px; font-weight: 600;
+            horizontal-alignment: center; vertical-alignment: center;
+        }
+    }
+    if root.show-keys : Text {
+        x: 246px; y: 44px; width: 150px; height: 24px;
+        text: "opens win-snap"; color: #6F747B;
+        font-family: "Noto Sans"; font-size: 11.5px;
+        vertical-alignment: center; horizontal-alignment: left;
     }
 }
 
@@ -272,7 +361,7 @@ export component MainWindow inherits Window {
     icon: @image-url("icons/logo.svg");
     width: root.win_w;
     height: root.win_h;
-    background: #0A0B0D;
+    background: transparent;
     no-frame: true;
     always-on-top: true;
 
@@ -282,21 +371,23 @@ export component MainWindow inherits Window {
     in property <bool> manual_move: false;
 
     // ---- shared state ----
-    in-out property <int> view: 0; // 0 home, 1 editor, 2 settings, 3 overlay
-    in property <string> version_label: "0.1.0";
+    in-out property <int> view: 0; // 0 main, 1 editor, 2 settings, 3 overlay, 4 welcome
+    in property <string> version_label: "0.2.0";
     in property <[EngineItem]> engines;
     in-out property <int> engine_index: 0;
-    in property <string> engine_status_line: "";
-    in-out property <int> mode: 0;
-    in-out property <bool> ocr_mode: false;
+    in-out property <bool> ocr_mode: true;
     in-out property <bool> include_pointer: false;
     in property <int> monitor_count: 1;
     in-out property <int> delay_index: 0;
     in property <string> status_line: "";
     in property <bool> busy: false;
-    in property <string> hotkey_label: "Super+Shift+S";
     in property <string> toast: "";
     in property <bool> toast_error: false;
+
+    // ---- main clipboard canvas ----
+    in property <string> clip_text: "";
+    in-out property <length> clip_scroll_y: 0px;
+    in-out property <length> ocr_scroll_y: 0px;
 
     // ---- editor ----
     in property <image> preview;
@@ -339,8 +430,8 @@ export component MainWindow inherits Window {
     callback close_requested();
     callback settings_opened();
     callback settings_closed();
-    callback take_requested();
-    callback mode_selected(int);
+    callback capture_requested(int);
+    callback onboarding_done();
     callback ocr_toggled(bool);
     callback pointer_toggled(bool);
     callback delay_selected(int);
@@ -368,6 +459,10 @@ export component MainWindow inherits Window {
 
     public function request-focus() {
         scope.focus();
+    }
+
+    changed clip_text => {
+        root.clip_scroll_y = 0px;
     }
 
     // Editor preview geometry (inside the 396x268 inner viewport of the preview card).
@@ -398,6 +493,8 @@ export component MainWindow inherits Window {
             if (event.text == Key.Escape) {
                 if (root.view == 3) {
                     root.overlay_cancelled();
+                } else if (root.view == 4) {
+                    root.close_requested();
                 } else if (root.view == 2) {
                     root.settings_closed();
                 } else if (root.view == 1) {
@@ -407,28 +504,29 @@ export component MainWindow inherits Window {
                 }
                 return accept;
             }
-            if (event.text == Key.Return && root.view == 0 && !root.busy) {
-                root.take_requested();
+            if (event.text == Key.Return && root.view == 4) {
+                root.onboarding_done();
                 return accept;
             }
             return reject;
         }
 
         // =====================================================================
-        // VIEW 0 — HOME (capture sheet)
+        // VIEW 0 — MAIN: clipboard text canvas + 4 capture options
         // =====================================================================
         if root.view == 0 : Rectangle {
-            x: 0; y: 0; width: 456px; height: 584px; background: #0A0B0D;
+            x: 0; y: 0; width: 456px; height: 584px; background: transparent;
 
-            Image { x: 22px; y: 16px; width: 24px; height: 24px; source: @image-url("icons/logo.svg"); }
+            SquircleBg {}
+
             Text {
-                x: 54px; y: 10px; width: 180px; height: 36px;
+                x: 22px; y: 12px; width: 160px; height: 32px;
                 text: "win-snap"; color: #FFFFFF;
-                font-family: "Noto Sans"; font-size: 18px; font-weight: 700;
+                font-family: "Noto Sans"; font-size: 17px; font-weight: 700;
                 vertical-alignment: center;
             }
             if root.manual_move : TouchArea {
-                x: 54px; y: 10px; width: 296px; height: 36px;
+                x: 22px; y: 10px; width: 330px; height: 36px;
                 pointer-event(event) => {
                     if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
                         root.drag_started();
@@ -436,7 +534,7 @@ export component MainWindow inherits Window {
                 }
                 moved => { root.drag_moved(); }
             }
-            if !root.manual_move : WindowMoveArea { x: 54px; y: 10px; width: 296px; height: 36px; }
+            if !root.manual_move : WindowMoveArea { x: 22px; y: 10px; width: 330px; height: 36px; }
 
             Rectangle {
                 x: 362px; y: 11px; width: 34px; height: 34px; border-radius: 10px;
@@ -451,171 +549,90 @@ export component MainWindow inherits Window {
                 home-close := TouchArea { mouse-cursor: pointer; clicked => { root.close_requested(); } }
             }
 
-            Text {
-                x: 22px; y: 54px; width: 240px; height: 14px;
-                text: "CAPTURE MODE"; color: #8A9199;
-                font-family: "Noto Sans"; font-size: 11px; font-weight: 600;
-                letter-spacing: 1.2px; vertical-alignment: center;
-            }
-            Text {
-                x: 282px; y: 54px; width: 152px; height: 14px;
-                text: root.hotkey_label; color: #8A9199;
-                font-family: "Noto Sans"; font-size: 11px;
-                horizontal-alignment: right; vertical-alignment: center;
-            }
+            // Clipboard text canvas (scrollable; wheel, drag or scrollbar)
+            clip-card := Rectangle {
+                x: 22px; y: 58px; width: 412px; height: 340px;
+                border-radius: 14px; border-width: 1px; border-color: #26282C;
+                background: #0F1012; clip: true;
 
-            ModeCard {
-                x: 22px; y: 72px;
-                title: "Whole screen"; subtitle: "All monitors";
-                icon-kind: 0; selected: root.mode == 0;
-                clicked => { root.mode_selected(0); }
-            }
-            ModeCard {
-                x: 232px; y: 72px;
-                title: "Select area"; subtitle: "Drag a rectangle";
-                icon-kind: 1; selected: root.mode == 1;
-                clicked => { root.mode_selected(1); }
-            }
-            ModeCard {
-                x: 22px; y: 156px;
-                title: "Select window"; subtitle: "Click any window";
-                icon-kind: 2; selected: root.mode == 2;
-                clicked => { root.mode_selected(2); }
-            }
-            ModeCard {
-                x: 232px; y: 156px;
-                title: "Monitor"; subtitle: "Under the cursor";
-                icon-kind: 3; selected: root.mode == 3;
-                enabled: root.monitor_count > 1;
-                clicked => { root.mode_selected(3); }
-            }
+                property <length> c_max_scroll: max(0px, clip-body.height + 28px - 340px);
+                property <float> c_range: max(1.0, c_max_scroll / 1px);
+                property <float> c_pos: clamp(root.clip_scroll_y / 1px, 0.0, c_range);
+                property <length> c_thumb_h: max(28px, 316px * (340.0 / max(340.0, clip-body.height / 1px + 28.0)));
+                property <bool> c_dragging: false;
+                property <length> c_drag_start_y: 0px;
+                property <length> c_drag_start_scroll: 0px;
 
-            // OCR / copy-text card
-            Rectangle {
-                x: 22px; y: 244px; width: 412px; height: 130px;
-                border-radius: 12px; border-width: 1px; border-color: #26282C; background: #131416;
-
-                IconScanText { x: 14px; y: 13px; icon-size: 22px; stroke-color: root.ocr_mode ? #FFFFFF : #C9CDD2; }
-                Text {
-                    x: 46px; y: 9px; width: 300px; height: 20px;
-                    text: "Copy text directly"; color: #FFFFFF;
-                    font-family: "Noto Sans"; font-size: 15px; font-weight: 600;
-                    vertical-alignment: center;
-                }
-                Text {
-                    x: 46px; y: 29px; width: 300px; height: 16px;
-                    text: "OCR the capture and copy the text only"; color: #8A9199;
-                    font-family: "Noto Sans"; font-size: 11.5px;
-                    vertical-alignment: center;
-                }
-                Switch {
-                    x: 358px; y: 16px;
-                    checked <=> root.ocr_mode;
-                    toggled(v) => { root.ocr_toggled(v); }
+                clip-body := Text {
+                    x: 16px; y: 14px - root.clip_scroll_y; width: 376px;
+                    text: root.clip_text == "" ? "Nothing copied yet.\nChoose what to capture below." : root.clip_text;
+                    color: root.clip_text == "" ? #6F747B : #FFFFFF;
+                    font-family: "Noto Sans"; font-size: 13.5px;
+                    line-height-factor: 1.45; wrap: word-wrap;
                 }
 
-                EngineChip {
-                    x: 14px; y: 54px; width: 90px; chip-height: 32px; chip-font: 11.5px;
-                    label: "Tess Fast";
-                    selected: root.engine_index == 0;
-                    present: root.engines.length > 0 && root.engines[0].present;
-                    clicked => { root.engine_selected(0); }
-                }
-                EngineChip {
-                    x: 112px; y: 54px; width: 90px; chip-height: 32px; chip-font: 11.5px;
-                    label: "Tess Full";
-                    selected: root.engine_index == 1;
-                    present: root.engines.length > 1 && root.engines[1].present;
-                    clicked => { root.engine_selected(1); }
-                }
-                EngineChip {
-                    x: 210px; y: 54px; width: 90px; chip-height: 32px; chip-font: 11.5px;
-                    label: "Mirage";
-                    selected: root.engine_index == 2;
-                    present: root.engines.length > 2 && root.engines[2].present;
-                    clicked => { root.engine_selected(2); }
-                }
-                EngineChip {
-                    x: 308px; y: 54px; width: 90px; chip-height: 32px; chip-font: 11.5px;
-                    label: "VisionPsy2";
-                    selected: root.engine_index == 3;
-                    present: root.engines.length > 3 && root.engines[3].present;
-                    clicked => { root.engine_selected(3); }
-                }
 
-                IconInfo { x: 14px; y: 98px; icon-size: 13px; stroke-color: #6F747B; }
-                Text {
-                    x: 32px; y: 95px; width: 366px; height: 18px;
-                    text: root.engine_status_line; color: #8A9199;
-                    font-family: "Noto Sans"; font-size: 11.5px;
-                    vertical-alignment: center; wrap: no-wrap; overflow: elide;
-                }
-            }
-
-            // Options row: include pointer + delay
-            Rectangle {
-                x: 22px; y: 386px; width: 192px; height: 52px;
-                border-radius: 12px; border-width: 1px; border-color: #26282C; background: #131416;
-                IconMousePointer2 { x: 12px; y: 17px; icon-size: 18px; stroke-color: root.include_pointer ? #FFFFFF : #AEB4BC; }
-                Text {
-                    x: 38px; y: 0; width: 96px; height: parent.height;
-                    text: "Include pointer"; color: #C9CDD2;
-                    font-family: "Noto Sans"; font-size: 12.5px;
-                    vertical-alignment: center;
-                }
-                Switch {
-                    x: 144px; y: 15px;
-                    checked <=> root.include_pointer;
-                    toggled(v) => { root.pointer_toggled(v); }
-                }
-            }
-            Rectangle {
-                x: 222px; y: 386px; width: 212px; height: 52px;
-                border-radius: 12px; border-width: 1px; border-color: #26282C; background: #131416;
-                IconTimer { x: 11px; y: 17px; icon-size: 18px; stroke-color: #AEB4BC; }
-                SmallChip { x: 36px; y: 11px; label: "0s"; selected: root.delay_index == 0; clicked => { root.delay_selected(0); } }
-                SmallChip { x: 78px; y: 11px; label: "2s"; selected: root.delay_index == 1; clicked => { root.delay_selected(1); } }
-                SmallChip { x: 120px; y: 11px; label: "5s"; selected: root.delay_index == 2; clicked => { root.delay_selected(2); } }
-                SmallChip { x: 162px; y: 11px; label: "10s"; selected: root.delay_index == 3; clicked => { root.delay_selected(3); } }
-            }
-
-            // Primary action
-            Rectangle {
-                x: 22px; y: 450px; width: 412px; height: 50px;
-                border-radius: 12px;
-                background: ta-btn.has-hover && !root.busy ? #FFFFFF : #E6E8EB;
-                opacity: root.busy ? 0.55 : 1.0;
-                HorizontalLayout {
-                    x: 0; y: 0; width: 100%; height: 100%;
-                    spacing: 10px;
-                    alignment: center;
-                    if root.ocr_mode : IconScanText { icon-size: 22px; stroke-color: #0A0B0D; }
-                    if !root.ocr_mode : IconCamera { icon-size: 22px; stroke-color: #0A0B0D; }
-                    Text {
-                        text: root.busy ? "Working…" : (root.ocr_mode ? "Capture & copy text" : "Take screenshot");
-                        color: #0A0B0D;
-                        font-family: "Noto Sans"; font-size: 16px; font-weight: 700;
-                        vertical-alignment: center;
+                Rectangle {
+                    visible: clip-body.height + 28px > 341px;
+                    x: 398px; y: 12px; width: 4px; height: 316px; border-radius: 2px; background: #15171A;
+                    Rectangle {
+                        y: (parent.height - clip-card.c_thumb_h) * (clip-card.c_pos / clip-card.c_range);
+                        width: 4px; height: clip-card.c_thumb_h; border-radius: 2px; background: #3A3D42;
                     }
                 }
-                ta-btn := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { if (!root.busy) { root.take_requested(); } }
+
+                clip-ta := TouchArea {
+                    x: 0; y: 0; width: 100%; height: 100%;
+                    scroll-event(event) => {
+                        root.clip_scroll_y = clamp(root.clip_scroll_y - event.delta-y, 0px, clip-card.c_max_scroll);
+                        return accept;
+                    }
+                    pointer-event(event) => {
+                        if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                            clip-card.c_dragging = true;
+                            clip-card.c_drag_start_y = clip-ta.mouse-y;
+                            clip-card.c_drag_start_scroll = root.clip_scroll_y;
+                        } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                            clip-card.c_dragging = false;
+                        } else if (event.kind == PointerEventKind.move && clip-card.c_dragging) {
+                            root.clip_scroll_y = clamp(clip-card.c_drag_start_scroll - (clip-ta.mouse-y - clip-card.c_drag_start_y), 0px, clip-card.c_max_scroll);
+                        }
+                    }
+                }
+
+                if root.busy && root.status_line != "" : Rectangle {
+                    x: 56px; y: 292px; width: 300px; height: 36px; border-radius: 10px;
+                    background: #1E2024; border-width: 1px; border-color: #3A3D42;
+                    IconLoaderCircle { x: 12px; y: 10px; icon-size: 16px; stroke-color: #C9CDD2; }
+                    Text {
+                        x: 36px; y: 0; width: 252px; height: 100%;
+                        text: root.status_line; color: #FFFFFF;
+                        font-family: "Noto Sans"; font-size: 12px;
+                        vertical-alignment: center; wrap: no-wrap; overflow: elide;
+                    }
                 }
             }
 
-            if root.status_line != "" : Text {
-                x: 22px; y: 510px; width: 412px; height: 20px;
-                text: root.status_line; color: #C9CDD2;
-                font-family: "Noto Sans"; font-size: 12px;
-                horizontal-alignment: center; vertical-alignment: center;
-                wrap: no-wrap; overflow: elide;
+            // The four capture options: one click executes immediately.
+            CaptureCard {
+                x: 22px; y: 410px; width: 202px;
+                label: "Whole screen"; icon-kind: 0; enabled: !root.busy;
+                clicked => { root.capture_requested(0); }
             }
-            if root.status_line == "" : Text {
-                x: 22px; y: 510px; width: 412px; height: 20px;
-                text: "Enter takes screenshot  ·  Esc hides"; color: #6F747B;
-                font-family: "Noto Sans"; font-size: 12px;
-                horizontal-alignment: center; vertical-alignment: center;
+            CaptureCard {
+                x: 232px; y: 410px; width: 202px;
+                label: "Select area"; icon-kind: 1; enabled: !root.busy;
+                clicked => { root.capture_requested(1); }
+            }
+            CaptureCard {
+                x: 22px; y: 486px; width: 202px;
+                label: "Select window"; icon-kind: 2; enabled: !root.busy;
+                clicked => { root.capture_requested(2); }
+            }
+            CaptureCard {
+                x: 232px; y: 486px; width: 202px;
+                label: "Monitor"; icon-kind: 3; enabled: !root.busy && root.monitor_count > 1;
+                clicked => { root.capture_requested(3); }
             }
         }
 
@@ -623,12 +640,14 @@ export component MainWindow inherits Window {
         // VIEW 1 — EDITOR (preview + crop + OCR result)
         // =====================================================================
         if root.view == 1 : Rectangle {
-            x: 0; y: 0; width: 456px; height: 584px; background: #0A0B0D;
+            x: 0; y: 0; width: 456px; height: 584px; background: transparent;
+
+            SquircleBg {}
 
             Rectangle {
                 x: 22px; y: 11px; width: 34px; height: 34px; border-radius: 10px;
                 background: ed-back.has-hover ? #1A1C1F : transparent;
-                IconArrowLeft { x: 7px; y: 7px; icon-size: 20px; stroke-color: ed-back.has-hover ? #FFFFFF : #C9CDD2; }
+                IconChevronLeft { x: 7px; y: 7px; icon-size: 20px; stroke-color: ed-back.has-hover ? #FFFFFF : #C9CDD2; }
                 ed-back := TouchArea { mouse-cursor: pointer; clicked => { root.back_requested(); } }
             }
             Text {
@@ -765,38 +784,31 @@ export component MainWindow inherits Window {
                 clicked => { root.save_requested(); }
             }
 
-            // OCR panel
+            // OCR panel (three engines)
             Rectangle {
                 x: 22px; y: 418px; width: 412px; height: 156px;
                 border-radius: 12px; border-width: 1px; border-color: #26282C; background: #131416;
 
                 EngineChip {
-                    x: 12px; y: 10px; width: 91px; chip-height: 28px; chip-font: 11px;
-                    label: "Tess Fast";
+                    x: 12px; y: 10px; width: 124px; chip-height: 28px; chip-font: 11.5px;
+                    label: "Tess Full";
                     selected: root.engine_index == 0;
                     present: root.engines.length > 0 && root.engines[0].present;
                     clicked => { root.engine_selected(0); }
                 }
                 EngineChip {
-                    x: 111px; y: 10px; width: 91px; chip-height: 28px; chip-font: 11px;
-                    label: "Tess Full";
+                    x: 144px; y: 10px; width: 124px; chip-height: 28px; chip-font: 11.5px;
+                    label: "Mirage";
                     selected: root.engine_index == 1;
                     present: root.engines.length > 1 && root.engines[1].present;
                     clicked => { root.engine_selected(1); }
                 }
                 EngineChip {
-                    x: 210px; y: 10px; width: 91px; chip-height: 28px; chip-font: 11px;
-                    label: "Mirage";
+                    x: 276px; y: 10px; width: 124px; chip-height: 28px; chip-font: 11.5px;
+                    label: "VisionPsy2";
                     selected: root.engine_index == 2;
                     present: root.engines.length > 2 && root.engines[2].present;
                     clicked => { root.engine_selected(2); }
-                }
-                EngineChip {
-                    x: 309px; y: 10px; width: 91px; chip-height: 28px; chip-font: 11px;
-                    label: "VisionPsy2";
-                    selected: root.engine_index == 3;
-                    present: root.engines.length > 3 && root.engines[3].present;
-                    clicked => { root.engine_selected(3); }
                 }
 
                 ToolButton {
@@ -818,20 +830,49 @@ export component MainWindow inherits Window {
                     vertical-alignment: center; wrap: no-wrap; overflow: elide;
                 }
 
-                Rectangle {
+                ocr-card := Rectangle {
                     x: 12px; y: 84px; width: 388px; height: 62px;
                     border-radius: 8px; background: #0F1012; clip: true;
-                    Flickable {
-                        x: 0; y: 0; width: parent.width; height: parent.height;
-                        interactive: true;
-                        content-width: parent.width;
-                        content-height: max(parent.height, ocr-body.height + 16px);
-                        ocr-body := Text {
-                            x: 10px; y: 8px; width: parent.width - 20px;
-                            text: root.ocr_state == 0 ? "Extracted text appears here and is copied straight to your clipboard." : root.ocr_text;
-                            color: root.ocr_state == 0 ? #6F747B : #FFFFFF;
-                            font-family: "Noto Sans"; font-size: 12.5px;
-                            line-height-factor: 1.35; wrap: word-wrap;
+
+                    property <length> o_max_scroll: max(0px, ocr-body.height + 16px - 54px);
+                    property <float> o_range: max(1.0, o_max_scroll / 1px);
+                    property <float> o_pos: clamp(root.ocr_scroll_y / 1px, 0.0, o_range);
+                    property <length> o_thumb_h: max(14px, 42px * (54.0 / max(54.0, ocr-body.height / 1px + 16.0)));
+                    property <bool> o_dragging: false;
+                    property <length> o_drag_start_y: 0px;
+                    property <length> o_drag_start_scroll: 0px;
+
+                    ocr-body := Text {
+                        x: 10px; y: 8px - clamp(root.ocr_scroll_y, 0px, o_max_scroll); width: 352px;
+                        text: root.ocr_state == 0 ? "Extracted text appears here and is copied straight to your clipboard." : root.ocr_text;
+                        color: root.ocr_state == 0 ? #6F747B : #FFFFFF;
+                        font-family: "Noto Sans"; font-size: 12.5px;
+                        line-height-factor: 1.35; wrap: word-wrap;
+                    }
+                    Rectangle {
+                        visible: ocr-body.height + 16px > 55px;
+                        x: 374px; y: 5px; width: 4px; height: 52px; border-radius: 2px; background: #15171A;
+                        Rectangle {
+                            y: (parent.height - ocr-card.o_thumb_h) * (ocr-card.o_pos / ocr-card.o_range);
+                            width: 4px; height: ocr-card.o_thumb_h; border-radius: 2px; background: #3A3D42;
+                        }
+                    }
+                    ocr-ta := TouchArea {
+                        x: 0; y: 0; width: 100%; height: 100%;
+                        scroll-event(event) => {
+                            root.ocr_scroll_y = clamp(root.ocr_scroll_y - event.delta-y, 0px, ocr-card.o_max_scroll);
+                            return accept;
+                        }
+                        pointer-event(event) => {
+                            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                                ocr-card.o_dragging = true;
+                                ocr-card.o_drag_start_y = ocr-ta.mouse-y;
+                                ocr-card.o_drag_start_scroll = root.ocr_scroll_y;
+                            } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                                ocr-card.o_dragging = false;
+                            } else if (event.kind == PointerEventKind.move && ocr-card.o_dragging) {
+                                root.ocr_scroll_y = clamp(ocr-card.o_drag_start_scroll - (ocr-ta.mouse-y - ocr-card.o_drag_start_y), 0px, ocr-card.o_max_scroll);
+                            }
                         }
                     }
                 }
@@ -839,20 +880,28 @@ export component MainWindow inherits Window {
         }
 
         // =====================================================================
-        // VIEW 2 — SETTINGS (model manager + saving + behavior)
+        // VIEW 2 — SETTINGS (engines + capture + saving/behavior)
         // =====================================================================
         if root.view == 2 : Rectangle {
-            x: 0; y: 0; width: 456px; height: 584px; background: #0A0B0D;
+            x: 0; y: 0; width: 456px; height: 584px; background: transparent;
 
-            Image { x: 22px; y: 16px; width: 24px; height: 24px; source: @image-url("icons/logo.svg"); }
+            SquircleBg {}
+
+            // Top-left chevron: back to the main section
+            Rectangle {
+                x: 16px; y: 11px; width: 36px; height: 36px; border-radius: 10px;
+                background: set-back.has-hover ? #1A1C1F : transparent;
+                IconChevronLeft { x: 8px; y: 8px; icon-size: 20px; stroke-color: set-back.has-hover ? #FFFFFF : #C9CDD2; }
+                set-back := TouchArea { mouse-cursor: pointer; clicked => { root.settings_closed(); } }
+            }
             Text {
-                x: 54px; y: 10px; width: 200px; height: 36px;
+                x: 58px; y: 10px; width: 180px; height: 38px;
                 text: "Settings"; color: #FFFFFF;
                 font-family: "Noto Sans"; font-size: 18px; font-weight: 700;
                 vertical-alignment: center;
             }
             if root.manual_move : TouchArea {
-                x: 54px; y: 10px; width: 296px; height: 36px;
+                x: 58px; y: 10px; width: 260px; height: 38px;
                 pointer-event(event) => {
                     if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
                         root.drag_started();
@@ -860,99 +909,131 @@ export component MainWindow inherits Window {
                 }
                 moved => { root.drag_moved(); }
             }
-            if !root.manual_move : WindowMoveArea { x: 54px; y: 10px; width: 296px; height: 36px; }
-            Rectangle {
-                x: 398px; y: 11px; width: 34px; height: 34px; border-radius: 10px;
-                background: set-close.has-hover ? #1A1C1F : transparent;
-                IconX { x: 7px; y: 7px; icon-size: 20px; stroke-color: set-close.has-hover ? #FFFFFF : #AEB4BC; }
-                set-close := TouchArea { mouse-cursor: pointer; clicked => { root.settings_closed(); } }
+            if !root.manual_move : WindowMoveArea { x: 58px; y: 10px; width: 260px; height: 38px; }
+            Text {
+                x: 330px; y: 10px; width: 104px; height: 38px;
+                text: "v" + root.version_label; color: #6F747B;
+                font-family: "Noto Sans"; font-size: 11.5px;
+                horizontal-alignment: right; vertical-alignment: center;
             }
 
             set-flick := Flickable {
-                x: 0; y: 52px; width: 456px; height: 528px;
+                x: 0; y: 54px; width: 456px; height: 530px;
                 interactive: true;
                 // Keep wheel scrolling, but don't let mouse-drag panning
                 // steal clicks from switches/buttons/TextInput inside.
                 mouse-drag-pan-enabled: false;
                 content-width: 456px;
-                content-height: 730px;
-
-                // Hero card
-                Rectangle {
-                    x: 22px; y: 0px; width: 412px; height: 76px;
-                    border-radius: 12px; border-width: 1px; border-color: #26282C; background: #131416;
-                    Image { x: 16px; y: 18px; width: 40px; height: 40px; source: @image-url("icons/logo.svg"); }
-                    Text {
-                        x: 68px; y: 12px; width: 180px; height: 26px;
-                        text: "win-snap"; color: #FFFFFF;
-                        font-family: "Noto Sans"; font-size: 19px; font-weight: 700;
-                        vertical-alignment: center;
-                    }
-                    Text {
-                        x: 68px; y: 38px; width: 210px; height: 18px;
-                        text: "v" + root.version_label + " · local screenshot & OCR";
-                        color: #8A9199; font-family: "Noto Sans"; font-size: 11.5px;
-                        vertical-alignment: center; wrap: no-wrap; overflow: elide;
-                    }
-                    Rectangle {
-                        x: 276px; y: 25px; width: 120px; height: 26px;
-                        border-radius: 8px; border-width: 1px; border-color: #26282C; background: #0F1012;
-                        Text {
-                            x: 0; y: 0; width: 100%; height: 100%;
-                            text: root.hotkey_label; color: #AEB4BC;
-                            font-family: "Noto Sans"; font-size: 10.5px;
-                            horizontal-alignment: center; vertical-alignment: center;
-                        }
-                    }
-                }
+                content-height: 760px;
 
                 Text {
-                    x: 22px; y: 88px; width: 300px; height: 14px;
+                    x: 22px; y: 0px; width: 300px; height: 14px;
                     text: "OCR / VLM ENGINES"; color: #8A9199;
                     font-family: "Noto Sans"; font-size: 11px; font-weight: 600;
                     letter-spacing: 1.2px; vertical-alignment: center;
                 }
                 Text {
-                    x: 222px; y: 88px; width: 212px; height: 14px;
+                    x: 222px; y: 0px; width: 212px; height: 14px;
                     text: "100% local · downloaded on demand"; color: #6F747B;
                     font-family: "Noto Sans"; font-size: 10.5px;
                     horizontal-alignment: right; vertical-alignment: center;
                 }
 
                 if root.engines.length > 0 : EngineCard {
-                    x: 22px; y: 108px; icon-kind: 0;
+                    x: 22px; y: 22px; icon-kind: 0;
                     item: root.engines[0]; active: root.engine_index == 0;
                     select => { root.engine_selected(0); }
                     action => { root.engine_action(0); }
                 }
                 if root.engines.length > 1 : EngineCard {
-                    x: 22px; y: 180px; icon-kind: 0;
+                    x: 22px; y: 94px; icon-kind: 1;
                     item: root.engines[1]; active: root.engine_index == 1;
                     select => { root.engine_selected(1); }
                     action => { root.engine_action(1); }
                 }
                 if root.engines.length > 2 : EngineCard {
-                    x: 22px; y: 252px; icon-kind: 1;
+                    x: 22px; y: 166px; icon-kind: 2;
                     item: root.engines[2]; active: root.engine_index == 2;
                     select => { root.engine_selected(2); }
                     action => { root.engine_action(2); }
                 }
-                if root.engines.length > 3 : EngineCard {
-                    x: 22px; y: 324px; icon-kind: 2;
-                    item: root.engines[3]; active: root.engine_index == 3;
-                    select => { root.engine_selected(3); }
-                    action => { root.engine_action(3); }
+
+                Text {
+                    x: 22px; y: 248px; width: 300px; height: 14px;
+                    text: "CAPTURE"; color: #8A9199;
+                    font-family: "Noto Sans"; font-size: 11px; font-weight: 600;
+                    letter-spacing: 1.2px; vertical-alignment: center;
+                }
+
+                Rectangle {
+                    x: 22px; y: 270px; width: 412px; height: 154px;
+                    border-radius: 12px; border-width: 1px; border-color: #26282C; background: #131416; clip: true;
+
+                    // Copy text directly
+                    IconScanText { x: 14px; y: 16px; icon-size: 20px; stroke-color: root.ocr_mode ? #FFFFFF : #AEB4BC; }
+                    Text {
+                        x: 44px; y: 6px; width: 300px; height: 20px;
+                        text: "Copy text directly"; color: #FFFFFF;
+                        font-family: "Noto Sans"; font-size: 13.5px; font-weight: 500;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        x: 44px; y: 26px; width: 300px; height: 16px;
+                        text: "OCR the capture and copy the text only"; color: #8A9199;
+                        font-family: "Noto Sans"; font-size: 11.5px;
+                        vertical-alignment: center; wrap: no-wrap; overflow: elide;
+                    }
+                    Switch {
+                        x: 358px; y: 15px;
+                        checked <=> root.ocr_mode;
+                        toggled(v) => { root.ocr_toggled(v); }
+                    }
+
+                    Rectangle { x: 14px; y: 52px; width: 384px; height: 1px; background: #1F2125; }
+                    // Include pointer
+                    IconMousePointer2 { x: 14px; y: 65px; icon-size: 20px; stroke-color: root.include_pointer ? #FFFFFF : #AEB4BC; }
+                    Text {
+                        x: 44px; y: 55px; width: 300px; height: 20px;
+                        text: "Include pointer"; color: #E8EAED;
+                        font-family: "Noto Sans"; font-size: 13.5px; font-weight: 500;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        x: 44px; y: 75px; width: 300px; height: 16px;
+                        text: "Draw the mouse cursor in captures"; color: #8A9199;
+                        font-family: "Noto Sans"; font-size: 11.5px;
+                        vertical-alignment: center; wrap: no-wrap; overflow: elide;
+                    }
+                    Switch {
+                        x: 358px; y: 65px;
+                        checked <=> root.include_pointer;
+                        toggled(v) => { root.pointer_toggled(v); }
+                    }
+
+                    Rectangle { x: 14px; y: 100px; width: 384px; height: 1px; background: #1F2125; }
+                    // Capture delay
+                    IconTimer { x: 14px; y: 117px; icon-size: 20px; stroke-color: #AEB4BC; }
+                    Text {
+                        x: 44px; y: 100px; width: 170px; height: 54px;
+                        text: "Capture delay"; color: #E8EAED;
+                        font-family: "Noto Sans"; font-size: 13.5px; font-weight: 500;
+                        vertical-alignment: center;
+                    }
+                    SmallChip { x: 228px; y: 112px; label: "0s"; selected: root.delay_index == 0; clicked => { root.delay_selected(0); } }
+                    SmallChip { x: 272px; y: 112px; label: "2s"; selected: root.delay_index == 1; clicked => { root.delay_selected(1); } }
+                    SmallChip { x: 316px; y: 112px; label: "5s"; selected: root.delay_index == 2; clicked => { root.delay_selected(2); } }
+                    SmallChip { x: 360px; y: 112px; label: "10s"; selected: root.delay_index == 3; clicked => { root.delay_selected(3); } }
                 }
 
                 Text {
-                    x: 22px; y: 400px; width: 300px; height: 14px;
+                    x: 22px; y: 442px; width: 300px; height: 14px;
                     text: "SAVING & BEHAVIOR"; color: #8A9199;
                     font-family: "Noto Sans"; font-size: 11px; font-weight: 600;
                     letter-spacing: 1.2px; vertical-alignment: center;
                 }
 
                 Rectangle {
-                    x: 22px; y: 420px; width: 412px; height: 204px;
+                    x: 22px; y: 464px; width: 412px; height: 204px;
                     border-radius: 12px; border-width: 1px; border-color: #26282C; background: #131416; clip: true;
 
                     // Row 0 — save folder (editable path)
@@ -1057,7 +1138,7 @@ export component MainWindow inherits Window {
 
                 // Quit button
                 Rectangle {
-                    x: 22px; y: 640px; width: 412px; height: 44px;
+                    x: 22px; y: 684px; width: 412px; height: 44px;
                     border-radius: 12px; border-width: 1px; border-color: quit-ta.has-hover ? #3A3D42 : #26282C;
                     background: quit-ta.has-hover ? #1A1C1F : #131416;
                     IconX { x: 146px; y: 13px; icon-size: 18px; stroke-color: #C9CDD2; }
@@ -1069,6 +1150,81 @@ export component MainWindow inherits Window {
                     }
                     quit-ta := TouchArea { mouse-cursor: pointer; clicked => { root.quit_requested(); } }
                 }
+            }
+        }
+
+        // =====================================================================
+        // VIEW 4 — FIRST-RUN WELCOME / SETUP (shown once)
+        // =====================================================================
+        if root.view == 4 : Rectangle {
+            x: 0; y: 0; width: 456px; height: 584px; background: transparent;
+
+            SquircleBg {}
+
+            Text {
+                x: 28px; y: 34px; width: 400px; height: 30px;
+                text: "Welcome to win-snap"; color: #FFFFFF;
+                font-family: "Noto Sans"; font-size: 22px; font-weight: 700;
+                vertical-alignment: center;
+            }
+            if root.manual_move : TouchArea {
+                x: 0; y: 0; width: 456px; height: 64px;
+                pointer-event(event) => {
+                    if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                        root.drag_started();
+                    }
+                }
+                moved => { root.drag_moved(); }
+            }
+            if !root.manual_move : WindowMoveArea { x: 0; y: 0; width: 456px; height: 64px; }
+            Text {
+                x: 28px; y: 66px; width: 400px; height: 46px;
+                text: "Copy text from anywhere on your screen. Everything runs privately on your device.";
+                color: #AEB4BC; font-family: "Noto Sans"; font-size: 13px;
+                line-height-factor: 1.35; wrap: word-wrap;
+            }
+
+            StepCard {
+                x: 28px; y: 118px; width: 400px;
+                icon-kind: 0; show-keys: true; title: "Open win-snap anywhere"; body: "";
+            }
+            StepCard {
+                x: 28px; y: 207px; width: 400px;
+                icon-kind: 1; title: "Pick what to capture";
+                body: "Choose whole screen, area, window or monitor. One click captures it.";
+            }
+            StepCard {
+                x: 28px; y: 296px; width: 400px;
+                icon-kind: 2; title: "Text copied locally";
+                body: "Tess Full, Mirage or VisionPsy2 reads it on your device and copies the text.";
+            }
+            StepCard {
+                x: 28px; y: 385px; width: 400px;
+                icon-kind: 3; title: "Paste anywhere";
+                body: "The text appears in win-snap and lands on your clipboard, ready to paste.";
+            }
+
+            Rectangle {
+                x: 28px; y: 490px; width: 400px; height: 48px;
+                border-radius: 14px;
+                background: welcome-ta.has-hover ? #FFFFFF : #E6E8EB;
+                Text {
+                    x: 0; y: 0; width: 100%; height: 100%;
+                    text: "Get started"; color: #0A0B0D;
+                    font-family: "Noto Sans"; font-size: 15px; font-weight: 700;
+                    horizontal-alignment: center; vertical-alignment: center;
+                }
+                welcome-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.onboarding_done(); }
+                }
+            }
+            Text {
+                x: 28px; y: 548px; width: 400px; height: 18px;
+                text: "You can change the engine and capture options anytime in Settings.";
+                color: #6F747B; font-family: "Noto Sans"; font-size: 11.5px;
+                horizontal-alignment: center; vertical-alignment: center;
+                wrap: no-wrap; overflow: elide;
             }
         }
 
@@ -1167,10 +1323,10 @@ export component MainWindow inherits Window {
         }
 
         // =====================================================================
-        // Toast (home / editor / settings)
+        // Toast (main / editor / settings / welcome)
         // =====================================================================
         if root.view != 3 && root.toast != "" : Rectangle {
-            x: 38px; y: 540px; width: 380px; height: 32px;
+            x: 38px; y: root.view == 0 ? 356px : 536px; width: 380px; height: 32px;
             border-radius: 10px; background: #1E2024;
             border-width: 1px; border-color: root.toast_error ? #6F747B : #3A3D42;
             if !root.toast_error : IconCircleCheck { x: 10px; y: 8px; icon-size: 16px; stroke-color: #C9CDD2; }

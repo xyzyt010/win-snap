@@ -32,6 +32,48 @@ pub fn set_text(text: &str) -> bool {
         || run_set(&["xsel", "--clipboard", "--input"], text.as_bytes())
 }
 
+/// Read plain text from the system clipboard. Returns `None` when the
+/// clipboard is empty, holds a non-text payload, or cannot be read.
+pub fn get_text() -> Option<String> {
+    if let Ok(mut guard) = clipboard().lock() {
+        if guard.is_none() {
+            *guard = arboard::Clipboard::new().ok();
+        }
+        if let Some(cb) = guard.as_mut() {
+            if let Ok(text) = cb.get_text() {
+                if !text.trim().is_empty() {
+                    return Some(text);
+                }
+            }
+        }
+    }
+    if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+        if let Some(text) = run_get("wl-paste", &["--no-newline"]) {
+            return Some(text);
+        }
+    }
+    run_get("xclip", &["-selection", "clipboard", "-o"])
+        .or_else(|| run_get("xsel", &["--clipboard", "--output"]))
+}
+
+fn run_get(cmd: &str, args: &[&str]) -> Option<String> {
+    let out = Command::new(cmd)
+        .args(args)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    if text.trim().is_empty() {
+        None
+    } else {
+        Some(text)
+    }
+}
+
 pub fn set_image(img: &RgbaImage) -> bool {
     let data = arboard::ImageData {
         width: img.width() as usize,

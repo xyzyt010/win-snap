@@ -60,11 +60,11 @@ Depends: libc6 (>= 2.35), libfontconfig1, libfreetype6, libstdc++6, tesseract-oc
 Recommends: xclip | xsel, wl-clipboard, xdg-desktop-portal
 Description: Minimal screenshot widget with local OCR/VLM text copy
  A minimal floating screenshot widget for Linux written in Rust + Slint
- and rendered with Skia. Press Super+Shift+S to open it; capture the whole
- screen, a selected area, a window or a monitor, crop/undo, save or copy
- the image, and run one of four fully local OCR/VLM engines (Tesseract 5
- fast/full, Mirage Cactus VLM, VisionPsy2 490M via llama.cpp) to copy the
- text straight to the clipboard. Models are downloaded on first use.
+ and rendered with Skia. Press Super+Shift+S to open it; pick whole screen,
+ area, window or monitor to capture, crop/undo, save or copy the image, and
+ run one of three fully local OCR/VLM engines (Tesseract 5 full, Mirage
+ Cactus VLM, VisionPsy2 490M via llama.cpp) to copy text straight to the
+ clipboard. Models are downloaded on first use.
 EOF
 chmod 0644 "$STAGE/DEBIAN/control"
 

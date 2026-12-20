@@ -1,60 +1,48 @@
-//! Tesseract 5 engine: traineddata models are downloaded into the app's data
-//! directory; recognition uses the system `tesseract` binary (declared as a
-//! dependency of our native packages, bundled in the AppImage).
+//! Tesseract 5 engine: the full English traineddata model is downloaded into
+//! the app's data directory; recognition uses the system `tesseract` binary
+//! (declared as a dependency of our native packages, bundled in the AppImage).
 
 use super::download::{download_file, file_size};
 use crate::settings::{cache_dir, models_dir};
 use flate2::read::GzDecoder;
 use image::RgbaImage;
-use std::io::{copy, Read};
+use std::io::copy;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-pub const URL_FAST: &str = "https://pdf.yellod.dpdns.org/vendor/tesseract/best_int/eng.traineddata.gz";
 pub const URL_FULL: &str = "https://pdf.yellod.dpdns.org/vendor/tesseract/full/eng.traineddata.gz";
-const FAST_GZ_SIZE: u64 = 2_952_873;
 const FULL_GZ_SIZE: u64 = 10_923_060;
-const FAST_DATA_MIN: u64 = 4_000_000;
 const FULL_DATA_MIN: u64 = 16_000_000;
 
-pub fn model_dir(fast: bool) -> PathBuf {
-    models_dir().join(if fast { "tess-fast" } else { "tess-full" })
+pub fn model_dir() -> PathBuf {
+    models_dir().join("tess-full")
 }
 
-pub fn data_path(fast: bool) -> PathBuf {
-    model_dir(fast).join("eng.traineddata")
+pub fn data_path() -> PathBuf {
+    model_dir().join("eng.traineddata")
 }
 
-pub fn model_present(fast: bool) -> bool {
-    let min = if fast { FAST_DATA_MIN } else { FULL_DATA_MIN };
-    file_size(&data_path(fast)) >= min
+pub fn model_present() -> bool {
+    file_size(&data_path()) >= FULL_DATA_MIN
 }
 
-pub fn install(fast: bool, progress: &mut dyn FnMut(f32, String)) -> Result<(), String> {
-    let dir = model_dir(fast);
+pub fn install(progress: &mut dyn FnMut(f32, String)) -> Result<(), String> {
+    let dir = model_dir();
     std::fs::create_dir_all(&dir).map_err(|e| format!("mkdir: {e}"))?;
-    let target = data_path(fast);
+    let target = data_path();
     let tmp = target.with_extension("traineddata.part");
     let _ = std::fs::remove_file(&tmp);
-    let (url, gz_size) = if fast {
-        (URL_FAST, FAST_GZ_SIZE)
-    } else {
-        (URL_FULL, FULL_GZ_SIZE)
-    };
-    let gz_path = cache_dir().join(format!(
-        "tess-{}.traineddata.gz",
-        if fast { "fast" } else { "full" }
-    ));
+    let gz_path = cache_dir().join("tess-full.traineddata.gz");
     let _ = std::fs::create_dir_all(cache_dir());
     let mut last_pct = -1i32;
-    download_file(url, &gz_path, Some(gz_size), None, &mut |got, total| {
-        let total = total.unwrap_or(gz_size).max(1);
+    download_file(URL_FULL, &gz_path, Some(FULL_GZ_SIZE), None, &mut |got, total| {
+        let total = total.unwrap_or(FULL_GZ_SIZE).max(1);
         // Download counts for 85%, decompression for the last 15%.
         let pct = ((got as f64 / total as f64) * 0.85 * 100.0) as i32;
         if pct != last_pct {
             last_pct = pct;
-            progress(pct as f32 / 100.0, format!("Downloading Tesseract ({pct}%)"));
+            progress(pct as f32 / 100.0, format!("Downloading Tesseract model ({pct}%)"));
         }
     })?;
     progress(0.9, "Installing Tesseract model…".into());
@@ -64,8 +52,7 @@ pub fn install(fast: bool, progress: &mut dyn FnMut(f32, String)) -> Result<(), 
     copy(&mut dec, &mut out).map_err(|e| format!("decompress: {e}"))?;
     drop(out);
     let _ = std::fs::remove_file(&gz_path);
-    let min = if fast { FAST_DATA_MIN } else { FULL_DATA_MIN };
-    if file_size(&tmp) < min {
+    if file_size(&tmp) < FULL_DATA_MIN {
         let _ = std::fs::remove_file(&tmp);
         return Err("downloaded Tesseract model is corrupt".into());
     }
@@ -74,8 +61,8 @@ pub fn install(fast: bool, progress: &mut dyn FnMut(f32, String)) -> Result<(), 
     Ok(())
 }
 
-pub fn remove(fast: bool) {
-    let _ = std::fs::remove_dir_all(model_dir(fast));
+pub fn remove() {
+    let _ = std::fs::remove_dir_all(model_dir());
 }
 
 /// Locate the tesseract executable in PATH or usual absolute locations.
@@ -119,8 +106,8 @@ pub fn binary_version() -> Option<String> {
     )
 }
 
-pub fn run(fast: bool, img: &RgbaImage) -> Result<String, String> {
-    if !model_present(fast) {
+pub fn run(img: &RgbaImage) -> Result<String, String> {
+    if !model_present() {
         return Err("Tesseract model is not downloaded".into());
     }
     let Some(bin) = binary() else {
@@ -146,7 +133,7 @@ pub fn run(fast: bool, img: &RgbaImage) -> Result<String, String> {
         .arg(&png)
         .arg("stdout")
         .args(["-l", "eng", "--tessdata-dir"])
-        .arg(model_dir(fast))
+        .arg(model_dir())
         .args(["--oem", "1", "--psm", "3"])
         .output();
     let _ = std::fs::remove_file(&png);
@@ -163,6 +150,3 @@ pub fn run(fast: bool, img: &RgbaImage) -> Result<String, String> {
     }
     Ok(text)
 }
-
-#[allow(dead_code)]
-fn _assert_read(_: &dyn Read) {}

@@ -18,11 +18,11 @@ Recommends:     wl-clipboard
 
 %description
 A minimal floating screenshot widget for Linux written in Rust + Slint and
-rendered with Skia. Press Super+Shift+S to open it; capture the whole screen,
-a selected area, a window or a monitor, crop/undo, save or copy the image,
-and run one of four fully local OCR/VLM engines (Tesseract 5 fast/full,
-Mirage Cactus VLM, VisionPsy2 490M via llama.cpp) to copy the text straight
-to the clipboard. Models are downloaded on first use.
+rendered with Skia. Press Super+Shift+S to open it; pick whole screen, area,
+window or monitor to capture, crop/undo, save or copy the image, and run one
+of three fully local OCR/VLM engines (Tesseract 5 full, Mirage Cactus VLM,
+VisionPsy2 490M via llama.cpp) to copy text straight to the clipboard.
+Models are downloaded on first use.
 
 %prep
 %setup -q
@@ -53,6 +53,9 @@ install -m 0644 README.md LICENSE CHANGELOG.md %{buildroot}%{_docdir}/win-snap/
 
 %changelog
 * Sun Dec 20 2026 simplex-ss contributors <noreply@github.com> - @VERSION@-1
-- Initial release: screenshot capture (screen/area/window/monitor), crop/undo,
-  copy/save, local OCR/VLM copy-text (Tesseract fast/full, Mirage, VisionPsy2 490M),
-  settings sheet, autostart, Super+Shift+S hotkey.
+- Redesigned squircle widget: scrollable clipboard text canvas, four one-click
+  capture actions, back-chevron settings, one-time welcome screen.
+- Three local OCR/VLM engines (Tesseract Full, Mirage, VisionPsy2 490M);
+  removed the Tess Fast engine.
+- Screenshot capture (screen/area/window/monitor), crop/undo, copy/save,
+  autostart, Super+Shift+S hotkey.

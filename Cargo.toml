@@ -1,6 +1,6 @@
 [package]
 name = "win-snap"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Minimal screenshot widget with local OCR/VLM text copy for Linux (X11 & Wayland), written in Rust + Slint"
 license = "MIT"

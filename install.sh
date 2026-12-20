@@ -96,9 +96,12 @@ win-snap installed.
 
   • Press Super+Shift+S to open the capture sheet (grabbed globally on X11).
   • On Wayland, bind `win-snap --toggle` in your desktop's keyboard shortcuts.
-  • Click the three-dot menu in the header for Settings: OCR/VLM engines
-    (models download on first use — Tesseract fast/full, Mirage, VisionPsy2 490M),
-    save folder/format, autosave, launch on startup and Quit.
+  • First run shows a short welcome screen; click Get started.
+  • Click a capture option — Whole screen, Select area, Select window or
+    Monitor — to capture and copy the text straight to your clipboard.
+  • Click the three-dot menu for Settings: OCR/VLM engines (Tesseract Full,
+    Mirage, VisionPsy2 490M — models download on first use), copy-text mode,
+    pointer/delay, save folder/format, autosave, launch on startup and Quit.
   • Tesseract models need the tesseract engine: install `tesseract-ocr`
     (Debian/Ubuntu/Mint), `tesseract` (Arch/Fedora/openSUSE) or
     `app-text/tesseract` (Gentoo).

@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=Screenshot & OCR (Win+Shift+S)
+Name=Screenshot & OCR
 GenericName=Screenshot
 Comment=Minimal screenshot widget with local OCR/VLM text copy
 Exec=win-snap --toggle

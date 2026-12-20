@@ -45,6 +45,7 @@ struct OverlayState {
     dragging: bool,
     start: (f32, f32),
     direct_ocr: bool,
+    opened: std::time::Instant,
 }
 
 #[derive(Clone)]
@@ -73,6 +74,7 @@ struct AppState {
     source: String,
     ocr_busy: bool,
     ocr_text: String,
+    clip_text: String,
     ocr_seq: u64,
     settings_return_view: i32,
     overlay: Option<OverlayState>,
@@ -145,18 +147,6 @@ fn engine_idx(st: &AppState) -> usize {
     ocr::index_of(&st.settings.engine)
 }
 
-fn engine_status_line_for(st: &AppState) -> String {
-    let idx = engine_idx(st);
-    let e = &ENGINES[idx];
-    let u = &st.engines[idx];
-    match u.status {
-        1 => u.detail.clone(),
-        3 => format!("{} · {}", e.short, short_line(&u.detail, 56)),
-        2 => format!("{} · {} · {}", e.short, e.size_label, u.detail),
-        _ => format!("{} · {} · downloads on first use", e.short, e.size_label),
-    }
-}
-
 fn short_line(s: &str, max: usize) -> String {
     let first = s.lines().next().unwrap_or(s).trim();
     if first.chars().count() <= max {
@@ -214,16 +204,10 @@ fn push_engines(ui: &MainWindow, st: &AppState) {
         .collect();
     ui.set_engines(ModelRc::new(VecModel::from(items)));
     ui.set_engine_index(engine_idx(st) as i32);
-    ui.set_engine_status_line(engine_status_line_for(st).into());
 }
 
 fn sync_settings_to_ui(ui: &MainWindow, st: &AppState) {
     let s = &st.settings;
-    let mut mode = s.mode;
-    if mode == 3 && ui.get_monitor_count() <= 1 {
-        mode = 0;
-    }
-    ui.set_mode(mode);
     ui.set_ocr_mode(s.ocr_mode);
     ui.set_include_pointer(s.include_pointer);
     ui.set_delay_index(DELAYS.iter().position(|d| *d == s.delay).unwrap_or(0) as i32);
@@ -249,6 +233,7 @@ fn reset_ocr_ui(ui: &MainWindow) {
     ui.set_ocr_state(0);
     ui.set_ocr_status("".into());
     ui.set_ocr_text("".into());
+    ui.set_ocr_scroll_y(0.0);
 }
 
 fn sync_editor(ui: &MainWindow, st: &AppState) {
@@ -382,6 +367,7 @@ fn hide_to_daemon(ui: &MainWindow) {
         st.ocr_busy = false;
         st.ocr_seq = st.ocr_seq.wrapping_add(1);
         st.ocr_text.clear();
+        st.clip_text.clear();
         st.settings_return_view = 0;
     }
     save_position(ui);
@@ -392,6 +378,8 @@ fn hide_to_daemon(ui: &MainWindow) {
     ui.set_busy(false);
     ui.set_status_line("".into());
     ui.set_toast("".into());
+    ui.set_clip_text("".into());
+    ui.set_clip_scroll_y(0.0);
     reset_sel(ui);
     reset_ocr_ui(ui);
     ui.set_img_w(0);
@@ -402,6 +390,8 @@ fn hide_to_daemon(ui: &MainWindow) {
 }
 
 fn open_home(ui: &MainWindow) {
+    let onboarded;
+    let clip;
     {
         let mut st = state();
         st.current = None;
@@ -413,18 +403,23 @@ fn open_home(ui: &MainWindow) {
         st.overlay = None;
         st.settings_return_view = 0;
         st.ocr_text.clear();
+        st.clip_text = clipboard::get_text().unwrap_or_default();
+        onboarded = st.settings.onboarded;
+        clip = st.clip_text.clone();
         sync_settings_to_ui(ui, &st);
         push_engines(ui, &st);
     }
     ui.set_busy(false);
     ui.set_status_line("".into());
     ui.set_toast("".into());
+    ui.set_clip_text(clip.into());
+    ui.set_clip_scroll_y(0.0);
     reset_sel(ui);
     reset_ocr_ui(ui);
     ui.set_img_w(0);
     ui.set_img_h(0);
     ui.set_can_undo(false);
-    show_sheet_ui(ui, 0);
+    show_sheet_ui(ui, if onboarded { 0 } else { 4 });
 }
 
 fn open_settings(ui: &MainWindow, return_view: i32) {
@@ -567,7 +562,7 @@ fn complete_capture(ui: &MainWindow, img: RgbaImage, source: String, req: Captur
                 }
                 if req.direct_ocr {
                     store_capture(ui, img, source);
-                    start_ocr_job(ui, req.engine, true, req.from_home);
+                    start_ocr_job(ui, req.engine, true, req.from_home, false);
                 } else {
                     finish_hidden_or_home(
                         ui,
@@ -612,7 +607,22 @@ fn complete_capture(ui: &MainWindow, img: RgbaImage, source: String, req: Captur
         return;
     }
 
-    // D) Editor (with optional direct OCR that copies the text on completion).
+    // D) Direct OCR from the main sheet: stay on the main clipboard canvas;
+    // the extracted text is copied and shown there as soon as it is ready.
+    if req.from_home && req.direct_ocr {
+        if req.autosave {
+            let _ = save_image_to_dir(&img, &req.save_dir, &req.format);
+        }
+        store_capture(ui, img, source);
+        reset_ocr_ui(ui);
+        // Bring the main sheet back (it was hidden while capturing or while
+        // the selection overlay was up) and show the OCR activity pill.
+        show_sheet_ui(ui, 0);
+        start_ocr_job(ui, req.engine, req.hide_after, req.from_home, true);
+        return;
+    }
+
+    // E) Editor (with optional direct OCR that copies the text on completion).
     if req.autosave && req.direct_ocr {
         let _ = save_image_to_dir(&img, &req.save_dir, &req.format);
     }
@@ -624,7 +634,7 @@ fn complete_capture(ui: &MainWindow, img: RgbaImage, source: String, req: Captur
     }
     show_sheet_ui(ui, 1);
     if req.direct_ocr {
-        start_ocr_job(ui, req.engine, req.hide_after, req.from_home);
+        start_ocr_job(ui, req.engine, req.hide_after, req.from_home, false);
     } else {
         notify_done();
     }
@@ -657,16 +667,21 @@ fn finish_hidden_or_home(ui: &MainWindow, req: &CaptureRequest, msg: impl Into<S
         hide_to_daemon(ui);
     } else {
         // Return to home sheet with a confirmation toast.
+        let clip = clipboard::get_text().unwrap_or_default();
         {
             let mut st = state();
             st.current = None;
             st.undo.clear();
             st.ocr_busy = false;
             st.ocr_seq = st.ocr_seq.wrapping_add(1);
+            st.clip_text = clip.clone();
             drop(st);
         }
         ui.set_busy(false);
         ui.set_view(0);
+        ui.set_status_line("".into());
+        ui.set_clip_text(clip.into());
+        ui.set_clip_scroll_y(0.0);
         reset_sel(ui);
         reset_ocr_ui(ui);
         ui.set_img_w(0);
@@ -682,7 +697,13 @@ fn finish_hidden_or_home(ui: &MainWindow, req: &CaptureRequest, msg: impl Into<S
 // OCR job
 // ---------------------------------------------------------------------------
 
-fn start_ocr_job(ui: &MainWindow, engine_idx: usize, hide_after: bool, from_home: bool) {
+fn start_ocr_job(
+    ui: &MainWindow,
+    engine_idx: usize,
+    hide_after: bool,
+    from_home: bool,
+    home_surface: bool,
+) {
     let (img, seq) = {
         let mut st = state();
         if st.ocr_busy {
@@ -696,10 +717,14 @@ fn start_ocr_job(ui: &MainWindow, engine_idx: usize, hide_after: bool, from_home
         st.ocr_text.clear();
         (img, st.ocr_seq)
     };
-    if ui.get_view() == 1 {
+    if home_surface {
+        ui.set_busy(true);
+        ui.set_status_line("Preparing…".into());
+    } else if ui.get_view() == 1 {
         ui.set_ocr_state(1);
         ui.set_ocr_status("Preparing…".into());
         ui.set_ocr_text("".into());
+        ui.set_ocr_scroll_y(0.0);
     }
     std::thread::spawn(move || {
         let result: Result<String, String> = (|| {
@@ -719,7 +744,9 @@ fn start_ocr_job(ui: &MainWindow, engine_idx: usize, hide_after: bool, from_home
                             let st = state();
                             push_engines(&ui, &st);
                         }
-                        if ui.get_view() == 1 {
+                        if home_surface {
+                            ui.set_status_line(msg2.into());
+                        } else if ui.get_view() == 1 {
                             ui.set_ocr_status(msg2.into());
                         }
                     });
@@ -752,7 +779,9 @@ fn start_ocr_job(ui: &MainWindow, engine_idx: usize, hide_after: bool, from_home
             }
             ocr::run(engine_idx, &img, &mut |msg| {
                 invoke_ui(move |ui| {
-                    if ui.get_view() == 1 {
+                    if home_surface {
+                        ui.set_status_line(msg.into());
+                    } else if ui.get_view() == 1 {
                         ui.set_ocr_status(msg.into());
                     }
                 });
@@ -767,6 +796,58 @@ fn start_ocr_job(ui: &MainWindow, engine_idx: usize, hide_after: bool, from_home
                 }
             }
             let ok_text = result.as_ref().ok().cloned().unwrap_or_default();
+            if home_surface {
+                let short = ENGINES[engine_idx].short;
+                match &result {
+                    Ok(t) if !t.trim().is_empty() => {
+                        {
+                            let mut st = state();
+                            st.ocr_busy = false;
+                            st.ocr_text = t.clone();
+                            st.clip_text = t.clone();
+                            st.pending = None;
+                        }
+                        let copied = clipboard::set_text(t);
+                        ui.set_clip_text(t.clone().into());
+                        ui.set_clip_scroll_y(0.0);
+                        ui.set_busy(false);
+                        ui.set_status_line("".into());
+                        if copied {
+                            let msg = format!("Text copied to clipboard · {short}");
+                            eprintln!("win-snap: {msg}");
+                            set_toast(&ui, msg, false);
+                        } else {
+                            set_toast(&ui, "Could not write to the clipboard", true);
+                        }
+                    }
+                    Ok(_) => {
+                        {
+                            let mut st = state();
+                            st.ocr_busy = false;
+                            st.pending = None;
+                            st.ocr_text = "No readable text was found in the capture.".into();
+                        }
+                        ui.set_busy(false);
+                        ui.set_status_line("".into());
+                        set_toast(&ui, "No text found in the capture", true);
+                    }
+                    Err(e) => {
+                        let e = e.clone();
+                        {
+                            let mut st = state();
+                            st.ocr_busy = false;
+                            st.pending = None;
+                            st.ocr_text = e.clone();
+                        }
+                        eprintln!("win-snap: OCR failed: {e}");
+                        ui.set_busy(false);
+                        ui.set_status_line("".into());
+                        set_toast(&ui, format!("OCR failed: {}", short_line(&e, 60)), true);
+                    }
+                }
+                notify_done();
+                return;
+            }
             match &result {
                 Ok(_) if !ok_text.trim().is_empty() => {
                     {
@@ -922,6 +1003,7 @@ fn open_overlay(ui: &MainWindow, mode: i32, req: CaptureRequest) {
                         dragging: false,
                         start: (0.0, 0.0),
                         direct_ocr: req.direct_ocr,
+                        opened: std::time::Instant::now(),
                     });
                 }
                 ui.set_win_w(0.0);
@@ -1017,6 +1099,13 @@ fn overlay_moved(ui: &MainWindow, x: f32, y: f32) {
     let Some(ov) = st.overlay.as_mut() else {
         return;
     };
+    // The toolkit can deliver a synthetic pointer-move with coordinates
+    // relative to the old 456x584 sheet right after the window is resized to
+    // fullscreen; ignore those first moments so no random window is
+    // highlighted until the pointer actually moves.
+    if ov.opened.elapsed() < Duration::from_millis(220) {
+        return;
+    }
     if ov.mode == 1 {
         if !ov.dragging {
             return;
@@ -1551,7 +1640,7 @@ fn parse_cli(args: &[String]) -> Result<Cli, String> {
                 let v = next(&mut i, "--engine")?;
                 if !ENGINES.iter().any(|e| e.id == v) {
                     return Err(format!(
-                        "unknown engine '{v}' (expected one of: tess-fast, tess-accurate, mirage, visionpsy2-490m)"
+                        "unknown engine '{v}' (expected one of: tess-accurate, mirage, visionpsy2-490m)"
                     ));
                 }
                 engine = Some(v);
@@ -1647,7 +1736,7 @@ CAPTURE (Linux Mint cinnamon-screenshot compatible flags):
 
 OCR / VLM (100% local):
   -o, --ocr                     Run OCR on the capture and copy the text directly
-  -e, --engine ID               tess-fast | tess-accurate | mirage | visionpsy2-490m
+  -e, --engine ID               tess-accurate | mirage | visionpsy2-490m
 
 OTHER:
       --quit                    Stop the background daemon
@@ -1799,6 +1888,7 @@ fn main() {
         source: String::new(),
         ocr_busy: false,
         ocr_text: String::new(),
+        clip_text: String::new(),
         ocr_seq: 0,
         settings_return_view: 0,
         overlay: None,
@@ -1841,6 +1931,16 @@ fn main() {
         slint::Timer::single_shot(Duration::from_millis(60), move || {
             if let Some(ui) = weak.upgrade() {
                 handle_daemon_cmd(&ui, cmd);
+            }
+        });
+    } else if !state().settings.onboarded {
+        // First run: show the one-time welcome / setup screen.
+        let weak = ui.as_weak();
+        slint::Timer::single_shot(Duration::from_millis(120), move || {
+            if let Some(ui) = weak.upgrade() {
+                if !state().settings.onboarded {
+                    open_home(&ui);
+                }
             }
         });
     }
@@ -1935,8 +2035,16 @@ fn wire_ui(ui: &MainWindow) {
                     st.ocr_busy = false;
                     st.ocr_text.clear();
                 }
+                let clip = clipboard::get_text().unwrap_or_default();
+                {
+                    let mut st = state();
+                    st.clip_text = clip.clone();
+                }
                 ui.set_busy(false);
                 ui.set_view(0);
+                ui.set_status_line("".into());
+                ui.set_clip_text(clip.into());
+                ui.set_clip_scroll_y(0.0);
                 reset_sel(&ui);
                 reset_ocr_ui(&ui);
                 ui.set_img_w(0);
@@ -1964,7 +2072,11 @@ fn wire_ui(ui: &MainWindow) {
             if let Some(ui) = weak.upgrade() {
                 let back = {
                     let st = state();
-                    st.settings_return_view
+                    if st.settings_return_view == 0 && !st.settings.onboarded {
+                        4
+                    } else {
+                        st.settings_return_view
+                    }
                 };
                 ui.set_view(back);
                 ui.invoke_request_focus();
@@ -1972,19 +2084,25 @@ fn wire_ui(ui: &MainWindow) {
         });
     }
 
-    // Home controls
+    // Home controls: clicking one of the four capture options executes it.
     {
         let weak = ui_weak.clone();
-        ui.on_take_requested(move || {
+        ui.on_capture_requested(move |mode| {
             if let Some(ui) = weak.upgrade() {
+                let m = mode.clamp(0, 3);
                 let req = {
-                    let st = state();
+                    let mut st = state();
                     if st.capture_busy || st.ocr_busy {
                         return;
                     }
+                    if m == 3 && ui.get_monitor_count() <= 1 {
+                        return;
+                    }
+                    st.settings.mode = m;
+                    settings::save_settings(&st.settings);
                     let s = &st.settings;
                     CaptureRequest {
-                        mode: s.mode,
+                        mode: m,
                         monitor: None,
                         direct_ocr: s.ocr_mode,
                         image_clipboard: false,
@@ -2000,23 +2118,21 @@ fn wire_ui(ui: &MainWindow) {
                         format: s.format.clone(),
                     }
                 };
+                ui.set_status_line("".into());
                 begin_capture_request(&ui, req);
             }
         });
     }
     {
         let weak = ui_weak.clone();
-        ui.on_mode_selected(move |m| {
+        ui.on_onboarding_done(move || {
             if let Some(ui) = weak.upgrade() {
-                let mut st = state();
-                if m == 3 && ui.get_monitor_count() <= 1 {
-                    return;
-                }
-                if (0..=3).contains(&m) {
-                    st.settings.mode = m;
-                    ui.set_mode(m);
+                {
+                    let mut st = state();
+                    st.settings.onboarded = true;
                     settings::save_settings(&st.settings);
                 }
+                open_home(&ui);
             }
         });
     }
@@ -2188,7 +2304,7 @@ fn wire_ui(ui: &MainWindow) {
                     (engine_idx(&st), st.ocr_busy)
                 };
                 if !busy {
-                    start_ocr_job(&ui, idx, false, true);
+                    start_ocr_job(&ui, idx, false, true, false);
                 }
             }
         });
