@@ -28,7 +28,10 @@ where
         let root: XWindow = setup.roots[screen_num].root;
         // XK_s = 0x73, XK_S = 0x53
         let keycode = find_keycode(&conn, &[0x73, 0x53]).unwrap_or(39); // evdev 's' fallback
-        eprintln!("win-snap: Super+Shift+S keycode={keycode}, grabbing on root window");
+        let debug = std::env::var_os("WIN_SNAP_DEBUG_HOTKEY").is_some();
+        if debug {
+            eprintln!("win-snap: Super+Shift+S keycode={keycode}, grabbing on root window");
+        }
 
         let base = ModMask::M4 | ModMask::SHIFT;
         let combos = [
@@ -42,20 +45,27 @@ where
             match conn.grab_key(false, root, mods, keycode, GrabMode::ASYNC, GrabMode::ASYNC) {
                 Ok(cookie) => match cookie.check() {
                     Ok(_) => grabbed_any = true,
-                    Err(e) => eprintln!(
-                        "win-snap: Super+Shift+S grab {mods:?} failed: {e:?} \
-                         (another app may own it; --toggle still works)"
-                    ),
+                    Err(e) => {
+                        if debug {
+                            eprintln!("win-snap: direct Super+Shift+S grab {mods:?} unavailable: {e:?}");
+                        }
+                    }
                 },
-                Err(e) => eprintln!("win-snap: Super+Shift+S grab_key error: {e:?}"),
+                Err(e) => {
+                    if debug {
+                        eprintln!("win-snap: Super+Shift+S grab_key error: {e:?}");
+                    }
+                }
             }
         }
         let _ = conn.flush();
         if !grabbed_any {
             eprintln!(
-                "win-snap: WARNING Super+Shift+S could not be grabbed. \
-                 Bind `win-snap --toggle` in your desktop's keyboard shortcut settings."
+                "win-snap: direct Super+Shift+S grab unavailable (desktop shortcut or \
+                 another app owns the key); `win-snap --toggle` still works."
             );
+        } else {
+            eprintln!("win-snap: grabbed Super+Shift+S on X11 root window");
         }
         loop {
             match conn.wait_for_event() {

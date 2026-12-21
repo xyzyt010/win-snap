@@ -58,7 +58,7 @@ Prebuilt assets are published on the [Releases](https://github.com/xyzyt010/win-
 ### Debian / Ubuntu / Linux Mint (`.deb`)
 
 ```bash
-sudo apt install ./win-snap_0.2.0_amd64.deb     # or _arm64.deb
+sudo apt install ./win-snap_0.2.1_amd64.deb     # or _arm64.deb
 ```
 
 Installs `/usr/bin/win-snap`, desktop entry, icon, `/etc/xdg/autostart/win-snap.desktop` and depends on `tesseract-ocr` (needed by the Tess Full engine). A background daemon starts at login and binds `Super+Shift+S` on X11. Start it now with `win-snap --toggle` or log out/in.
@@ -66,36 +66,36 @@ Installs `/usr/bin/win-snap`, desktop entry, icon, `/etc/xdg/autostart/win-snap.
 ### Fedora / RHEL / openSUSE (`.rpm`)
 
 ```bash
-sudo dnf install ./win-snap-0.2.0-1.x86_64.rpm   # or .aarch64.rpm
-# openSUSE: sudo zypper install ./win-snap-0.2.0-1.x86_64.rpm
+sudo dnf install ./win-snap-0.2.1-1.x86_64.rpm   # or .aarch64.rpm
+# openSUSE: sudo zypper install ./win-snap-0.2.1-1.x86_64.rpm
 ```
 
 ### Arch Linux / Arch Linux ARM (`.pkg.tar.zst`)
 
 ```bash
-sudo pacman -U ./win-snap-0.2.0-1-x86_64.pkg.tar.zst   # or -aarch64
+sudo pacman -U ./win-snap-0.2.1-1-x86_64.pkg.tar.zst   # or -aarch64
 ```
 
 A `PKGBUILD` is available in `packaging/arch/PKGBUILD` for building from source or with `makepkg`.
 
 ### Gentoo (`.gpkg.tar` + ebuild)
 
-The release ships a GLEP 78 binary package for each architecture (`win-snap-0.2.0-amd64.gpkg.tar`, `win-snap-0.2.0-arm64.gpkg.tar`) and the ebuild is in `packaging/gentoo/win-snap-0.2.0.ebuild`:
+The release ships a GLEP 78 binary package for each architecture (`win-snap-0.2.1-amd64.gpkg.tar`, `win-snap-0.2.1-arm64.gpkg.tar`) and the ebuild is in `packaging/gentoo/win-snap-0.2.1.ebuild`:
 
 ```bash
-# Add a local overlay with app-misc/win-snap/win-snap-0.2.0.ebuild, then:
+# Add a local overlay with app-misc/win-snap/win-snap-0.2.1.ebuild, then:
 sudo mkdir -p /var/cache/binpkgs/app-misc
-sudo cp win-snap-0.2.0-amd64.gpkg.tar /var/cache/binpkgs/app-misc/win-snap-0.2.0.gpkg.tar
+sudo cp win-snap-0.2.1-amd64.gpkg.tar /var/cache/binpkgs/app-misc/win-snap-0.2.1.gpkg.tar
 sudo emerge --usepkgonly app-misc/win-snap
 ```
 
-Or build from source with `packaging/gentoo/win-snap-0.2.0.ebuild` (uses `cargo.eclass`). Tess Full support uses `app-text/tesseract`.
+Or build from source with `packaging/gentoo/win-snap-0.2.1.ebuild` (uses `cargo.eclass`). Tess Full support uses `app-text/tesseract`.
 
 ### Any Linux distro (`.AppImage`)
 
 ```bash
-chmod +x win-snap-0.2.0-x86_64.AppImage           # or -aarch64.AppImage
-./win-snap-0.2.0-x86_64.AppImage --toggle
+chmod +x win-snap-0.2.1-x86_64.AppImage           # or -aarch64.AppImage
+./win-snap-0.2.1-x86_64.AppImage --toggle
 ```
 
 The AppImage bundles the binary, its non-glibc libraries and the Tesseract engine, so no packages are required. For login autostart, point `~/.config/autostart/win-snap.desktop` at the AppImage (the Settings toggle does this automatically when run from the AppImage).
@@ -103,8 +103,8 @@ The AppImage bundles the binary, its non-glibc libraries and the Tesseract engin
 ### Tarball / from source
 
 ```bash
-tar -xzf win-snap-0.2.0-linux-$(uname -m).tar.gz
-cd win-snap-0.2.0-linux-$(uname -m)
+tar -xzf win-snap-0.2.1-linux-$(uname -m).tar.gz
+cd win-snap-0.2.1-linux-$(uname -m)
 install -m 0755 win-snap ~/.local/bin/
 ```
 
@@ -118,7 +118,7 @@ Build dependencies (Ubuntu/Debian names): `build-essential pkg-config libx11-dev
 
 ## Usage
 
-- **Super+Shift+S** toggles the widget on X11 (Xfce shortcut via xfconf, or root-window grabs including lock/NumLock variants). On Wayland bind `win-snap --toggle` to Super+Shift+S in your desktop's keyboard settings.
+- **Super+Shift+S** toggles the widget on X11 (Xfce shortcut via xfconf, or root-window grabs including lock/NumLock variants). On Wayland bind `win-snap --toggle` to Super+Shift+S in your desktop's keyboard settings. The command and the app-menu entry talk to the daemon of the display they run on, so multiple sessions (e.g. local Xfce `:0` and KasmVNC `:1`) do not interfere.
 - **Main view**: the clipboard text canvas + four capture actions; clicking an action captures immediately. Drag the header to move the widget; **Esc** hides it; **X** hides it; the three-dot menu opens Settings.
 - **Settings**: top-left chevron returns to the previous view (main or editor); **Esc** does the same. Scroll with the wheel.
 - **Overlay**: drag to select an area, or hover and click a window; **Esc** or right-click cancels.
@@ -170,7 +170,7 @@ Click the three-dot menu in the main header:
 - **Default format** — PNG or JPEG.
 - **Autosave to folder** — capture saves directly and returns to the main view with a confirmation toast (no editor).
 - **Copy to clipboard when saving** — also place the image on the clipboard when saving/autosaving.
-- **Launch on startup** — writes/removes `~/.config/autostart/win-snap.desktop` (masking a system-wide entry when disabled).
+- **Launch on startup** — writes/removes `~/.config/autostart/win-snap.desktop` (masking a system-wide entry when disabled) so the background daemon starts at login (takes effect on the next login; the hotkey and app-menu launcher then work in that session).
 - **Quit win-snap** — stops the daemon and the local VisionPsy2 server.
 
 ## Files
@@ -178,7 +178,7 @@ Click the three-dot menu in the main header:
 - Settings: `~/.local/share/win-snap/settings.json`
 - Models/runtimes: `~/.local/share/win-snap/models/` and `runtime/`
 - Cache/logs: `~/.cache/win-snap/` (`llama-server.log`)
-- Control socket: `$XDG_RUNTIME_DIR/win-snap.sock`
+- Control socket: `$XDG_RUNTIME_DIR/win-snap-d<display>.sock` (e.g. `win-snap-d0.sock`; one daemon/socket per X display so a local session and a VNC session can coexist)
 
 ## Architecture
 

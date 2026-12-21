@@ -95,13 +95,55 @@ pub fn config_home() -> PathBuf {
     xdg_dir("XDG_CONFIG_HOME", ".config")
 }
 
-pub fn runtime_sock() -> PathBuf {
-    if let Ok(v) = std::env::var("XDG_RUNTIME_DIR") {
-        if !v.trim().is_empty() {
-            return PathBuf::from(v).join(format!("{APP_ID}.sock"));
+/// Stable per-display key for the control socket. Several sessions of the
+/// same user can share `XDG_RUNTIME_DIR` (e.g. a local Xfce session on `:0`
+/// and a VNC/KasmVNC session on `:1`); without the display in the socket
+/// name the later daemon would steal the path and hotkeys/launchers in the
+/// other session would toggle the wrong desktop.
+fn socket_session_key(display: Option<&str>, wayland: Option<&str>) -> String {
+    if let Some(disp) = display.map(str::trim).filter(|s| !s.is_empty()) {
+        let (host, rest) = match disp.rsplit_once(':') {
+            Some((h, r)) => (h.trim_start_matches("unix"), r),
+            None => ("", disp),
+        };
+        let num: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+        let num = if num.is_empty() { "0" } else { num.as_str() };
+        if host.is_empty() {
+            return format!("d{num}");
+        }
+        let clean: String = host
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .collect();
+        return format!("d{clean}_{num}");
+    }
+    if let Some(w) = wayland.map(str::trim).filter(|s| !s.is_empty()) {
+        let clean: String = w
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        if !clean.is_empty() {
+            return format!("w{clean}");
         }
     }
-    cache_dir().join(format!("{APP_ID}.sock"))
+    "default".to_string()
+}
+
+pub fn runtime_sock() -> PathBuf {
+    let dir = match std::env::var("XDG_RUNTIME_DIR") {
+        Ok(v) if !v.trim().is_empty() => PathBuf::from(v),
+        _ => cache_dir(),
+    };
+    let display = std::env::var("DISPLAY").ok();
+    let wayland = std::env::var("WAYLAND_DISPLAY").ok();
+    let key = socket_session_key(display.as_deref(), wayland.as_deref());
+    dir.join(format!("{APP_ID}-{key}.sock"))
 }
 
 pub fn models_dir() -> PathBuf {
@@ -286,6 +328,17 @@ mod tests {
         assert!(s.ocr_mode);
         assert!(s.copy_on_save);
         assert!(!s.onboarded);
+    }
+
+    #[test]
+    fn socket_key_is_per_display() {
+        assert_eq!(socket_session_key(Some(":0"), None), "d0");
+        assert_eq!(socket_session_key(Some(":0.0"), None), "d0");
+        assert_eq!(socket_session_key(Some(":1.0"), None), "d1");
+        assert_eq!(socket_session_key(Some("unix:1.0"), None), "d1");
+        assert_eq!(socket_session_key(Some("localhost:10.0"), None), "dlocalhost_10");
+        assert_eq!(socket_session_key(None, Some("wayland-0")), "wwayland-0");
+        assert_eq!(socket_session_key(None, None), "default");
     }
 
     #[test]

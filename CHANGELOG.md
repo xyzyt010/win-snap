@@ -5,6 +5,34 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-22
+
+### Fixed
+
+- **Super+Shift+S / app-launcher toggle in multi-session setups**: the control
+  socket is now per display (`$XDG_RUNTIME_DIR/win-snap-d<display>.sock`, e.g.
+  `win-snap-d0.sock`, `win-snap-d1.sock`). Several sessions sharing
+  `XDG_RUNTIME_DIR` (local Xfce on `:0` plus KasmVNC/Xvnc on `:1`) each start
+  their own daemon at login; previously the later daemon unlinked and replaced
+  `win-snap.sock`, so the hotkey and launcher in the other session toggled the
+  wrong desktop's window (appearing to do nothing).
+- **Hotkey grab at startup**: the daemon now always tries a direct X11 grab in
+  addition to registering the Xfce shortcut. If `xfsettingsd` grabbed the combo
+  the direct grab fails harmlessly and the xfconf command drives the daemon; if
+  `xfsettingsd` has not picked the shortcut up yet (e.g. first-run registration
+  racing session startup), the direct grab handles the hotkey immediately.
+- **Xfce shortcut maintenance**: an existing `win-snap` xfconf binding is
+  updated to the currently running binary (`EXE --toggle`) instead of being
+  left pointing at a stale path.
+- **Launch on startup / app-menu launch regardless of PATH**: `install.sh`
+  now writes absolute `Exec=` paths (`~/.local/bin/win-snap --toggle` for the
+  desktop entry, `~/.local/bin/win-snap` for the autostart file) and updates a
+  stale `win-snap` xfconf binding.
+- **Always-on-top** is re-asserted after the window is mapped and focused, so
+  the widget stays above other windows when focus moves to a browser etc.
+  (the first `_NET_WM_STATE_ABOVE` request could be sent before the WM had
+  managed the window and was dropped by xfwm4).
+
 ## [0.2.0] - 2026-12-20
 
 ### Added

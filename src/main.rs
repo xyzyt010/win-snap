@@ -301,6 +301,9 @@ fn restore_position(ui: &MainWindow) {
 
 fn ensure_focus(ui: &MainWindow, attempts_left: u32, restore_pos: bool) {
     if capture::focus_window(&ui.window()) {
+        // The window is mapped and managed now; re-assert always-on-top so
+        // the WM keeps it above other windows when focus changes later.
+        capture::raise_above(ui.window());
         if restore_pos {
             restore_position(ui);
         }
@@ -343,9 +346,15 @@ fn show_sheet_ui(ui: &MainWindow, view: i32) {
     let weak = ui.as_weak();
     slint::Timer::single_shot(Duration::from_millis(220), move || {
         if let Some(ui) = weak.upgrade() {
-            if ui.window().is_visible() && ui.get_view() != 3 && capture::focus_window(&ui.window()) {
-                restore_position(&ui);
-                ui.invoke_request_focus();
+            if ui.window().is_visible() && ui.get_view() != 3 {
+                // Re-assert always-on-top once xfwm4/other WMs have finished
+                // mapping the window (the first raise_above() can run before
+                // the window is managed and be dropped by the WM).
+                capture::raise_above(ui.window());
+                if capture::focus_window(&ui.window()) {
+                    restore_position(&ui);
+                    ui.invoke_request_focus();
+                }
             }
         }
     });
@@ -1777,22 +1786,6 @@ fn ensure_desktop_shortcut() -> bool {
     }
     let prop = "/commands/custom/<Super><Shift>s";
     let channel = "xfce4-keyboard-shortcuts";
-    if let Ok(out) = std::process::Command::new("xfconf-query")
-        .args(["-c", channel, "-p", prop])
-        .output()
-    {
-        if out.status.success() {
-            let val = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if !val.is_empty() {
-                if val.contains("win-snap") {
-                    eprintln!("win-snap: using Xfce keyboard shortcut <Super><Shift>s: {val}");
-                    return true;
-                }
-                eprintln!("win-snap: Xfce shortcut <Super><Shift>s is already bound to: {val}");
-                return false;
-            }
-        }
-    }
     let exec = std::env::var("APPIMAGE")
         .ok()
         .filter(|v| !v.trim().is_empty())
@@ -1803,6 +1796,36 @@ fn ensure_desktop_shortcut() -> bool {
         })
         .unwrap_or_else(|| "win-snap".to_string());
     let cmd = format!("{exec} --toggle");
+    let existing = std::process::Command::new("xfconf-query")
+        .args(["-c", channel, "-p", prop])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default();
+    if !existing.is_empty() {
+        if existing.contains("win-snap") {
+            if existing == cmd {
+                eprintln!("win-snap: using Xfce keyboard shortcut <Super><Shift>s: {existing}");
+                return true;
+            }
+            // Keep the binding pointing at the currently running binary
+            // (e.g. after switching between ~/.local/bin, the .deb or an AppImage).
+            let updated = std::process::Command::new("xfconf-query")
+                .args(["-c", channel, "-p", prop, "-s", &cmd])
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+            if updated {
+                eprintln!("win-snap: updated Xfce shortcut <Super><Shift>s -> {cmd}");
+            } else {
+                eprintln!("win-snap: using Xfce keyboard shortcut <Super><Shift>s: {existing}");
+            }
+            return true;
+        }
+        eprintln!("win-snap: Xfce shortcut <Super><Shift>s is already bound to: {existing}");
+        return false;
+    }
     let ok = std::process::Command::new("xfconf-query")
         .args(["-c", channel, "-p", prop, "-n", "-t", "string", "-s", &cmd])
         .status()
@@ -1946,13 +1969,16 @@ fn main() {
     }
 
     // Super+Shift+S hotkey (X11 only). On Xfce also register the shortcut in
-    // xfconf because xfsettingsd owns Super-key grabs there.
+    // xfconf because xfsettingsd owns Super-key grabs there. Always attempt our
+    // own root grab as well: if xfsettingsd already grabbed the combo the grab
+    // fails harmlessly and its xfconf command (`win-snap --toggle`) drives this
+    // daemon; if xfsettingsd has not picked the shortcut up yet (e.g. first-run
+    // registration racing session startup) the direct grab works immediately.
     if !cli.no_hotkey && !capture::on_wayland() && std::env::var_os("DISPLAY").is_some() {
-        if !ensure_desktop_shortcut() {
-            hotkey::spawn_hotkey(|| {
-                invoke_ui(|ui| handle_toggle(&ui));
-            });
-        }
+        let _ = ensure_desktop_shortcut();
+        hotkey::spawn_hotkey(|| {
+            invoke_ui(|ui| handle_toggle(&ui));
+        });
     } else if capture::on_wayland() {
         eprintln!(
             "win-snap: Wayland session — bind `win-snap --toggle` in your desktop's keyboard shortcuts."

@@ -14,9 +14,14 @@ echo "==> installing binary to ~/.local/bin"
 mkdir -p "$HOME/.local/bin"
 install -m 0755 target/release/win-snap "$HOME/.local/bin/win-snap"
 
+BIN_PATH="$HOME/.local/bin/win-snap"
+BIND_CMD="$BIN_PATH --toggle"
+
 echo "==> installing desktop entry"
 mkdir -p "$HOME/.local/share/applications"
-install -m 0644 win-snap.desktop "$HOME/.local/share/applications/win-snap.desktop"
+sed "s|^Exec=.*|Exec=$BIND_CMD|" win-snap.desktop \
+  > "$HOME/.local/share/applications/win-snap.desktop"
+chmod 0644 "$HOME/.local/share/applications/win-snap.desktop"
 
 echo "==> installing app icon"
 mkdir -p "$HOME/.local/share/icons/hicolor/scalable/apps"
@@ -26,11 +31,9 @@ install -m 0644 packaging/win-snap.svg \
 if [[ "${NO_AUTOSTART:-0}" != "1" ]]; then
   echo "==> enabling login autostart"
   mkdir -p "$HOME/.config/autostart"
-  sed 's|^Exec=.*|Exec=win-snap|' win-snap.desktop \
+  sed "s|^Exec=.*|Exec=$BIN_PATH|" win-snap.desktop \
     > "$HOME/.config/autostart/win-snap.desktop"
 fi
-
-BIND_CMD="$HOME/.local/bin/win-snap --toggle"
 
 # Xfce (Linux Mint Xfce) owns Super+key grabs via xfsettingsd, so a direct
 # X11 passive grab of Super+Shift+S cannot fire there. Register the shortcut
@@ -43,6 +46,10 @@ if command -v xfconf-query >/dev/null 2>&1; then
     xfconf-query -c xfce4-keyboard-shortcuts -p '/commands/custom/<Super><Shift>s' \
       -n -t string -s "$BIND_CMD" || \
       echo "    (could not set xfconf binding; bind Super+Shift+S manually — see README)"
+  elif [[ "$existing" == *win-snap* && "$existing" != "$BIND_CMD" ]]; then
+    echo "==> updating Super+Shift+S xfconf binding: $existing -> $BIND_CMD"
+    xfconf-query -c xfce4-keyboard-shortcuts -p '/commands/custom/<Super><Shift>s' \
+      -s "$BIND_CMD" || true
   else
     echo "==> Super+Shift+S already bound (xfconf): $existing (leaving as-is)"
   fi
